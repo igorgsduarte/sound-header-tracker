@@ -145,6 +145,22 @@ int AudioEngine::onAudio(const float* input, float* output, unsigned long frames
 
     callbackTimer_.reset();
 
+    // Bypass: pass input directly to output without any DSP processing.
+    if (bypass_.load(std::memory_order_acquire)) {
+        if (engineMode_ == AudioEngineMode::StereoBinaural) {
+            // Input is already stereo — copy straight through.
+            std::memcpy(output, input, frames * 2 * sizeof(float));
+        } else {
+            // For surround input, output the front-left / front-right pair (ch0+ch1).
+            for (unsigned long i = 0; i < frames; ++i) {
+                output[i * 2 + 0] = input[i * kSurroundChannels + 0];
+                output[i * 2 + 1] = input[i * kSurroundChannels + 1];
+            }
+        }
+        lastCallbackMs_.store(callbackTimer_.elapsedMs(), std::memory_order_relaxed);
+        return paContinue;
+    }
+
     // 1. Read latest predicted orientation (lock-free atomic read)
     Orientation orientation;
     if (tracker_) {

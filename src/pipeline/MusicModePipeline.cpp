@@ -99,6 +99,14 @@ bool MusicModePipeline::isRunning() const noexcept {
     return engine_.isRunning();
 }
 
+void MusicModePipeline::setBypass(bool bypass) noexcept {
+    engine_.setBypass(bypass);
+}
+
+bool MusicModePipeline::isBypassed() const noexcept {
+    return engine_.isBypassed();
+}
+
 PipelineStatus MusicModePipeline::status() const {
     PipelineStatus s;
     s.running        = engine_.isRunning();

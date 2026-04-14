@@ -58,6 +58,15 @@ public:
     void setTracker(OpenTrackUDP* tracker)         noexcept { tracker_  = tracker;  }
     void setPredictor(MotionPredictor* predictor)  noexcept { predictor_ = predictor; }
 
+    // Bypass: when true the callback copies input to output unprocessed.
+    // Safe to call from any thread — uses an atomic store.
+    void setBypass(bool bypass) noexcept {
+        bypass_.store(bypass, std::memory_order_release);
+    }
+    [[nodiscard]] bool isBypassed() const noexcept {
+        return bypass_.load(std::memory_order_acquire);
+    }
+
     bool open(const AudioConfig& cfg);
     bool start();
     void stop();
@@ -84,6 +93,7 @@ private:
     OpenTrackUDP*   tracker_{nullptr};
     MotionPredictor* predictor_{nullptr};
     std::atomic<bool> running_{false};
+    std::atomic<bool> bypass_{false};
 
     // Pre-allocated DSP objects (no allocation in callback)
     Ambisonics      ambisonics_;

@@ -34,6 +34,10 @@ public:
     [[nodiscard]] OperatingMode mode()      const noexcept override { return OperatingMode::Music; }
     [[nodiscard]] PipelineStatus status()   const          override;
 
+    // Bypass: pass audio through unprocessed for A/B comparison.
+    void setBypass(bool bypass) noexcept;
+    [[nodiscard]] bool isBypassed() const noexcept;
+
 private:
     AppProfile   profile_;
     HRTFLoader   hrtf_;

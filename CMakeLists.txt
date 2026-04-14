@@ -109,6 +109,15 @@ set(USA_SOURCES
     src/ui/SettingsPresenter.cpp
     src/ui/DevicePickerPresenter.cpp
     src/ui/AppController.cpp
+    # Phase 4 – Music mode
+    src/app/MusicModeValidator.cpp
+    src/ui/MusicModePresenter.cpp
+    # Phase 4 – Games mode
+    src/app/GameModeReadiness.cpp
+    src/app/GameOnboarding.cpp
+    src/app/VirtualDeviceValidator.cpp
+    src/ui/TrackingConfigPresenter.cpp
+    src/ui/SessionPreflightPresenter.cpp
 )
 
 # ─────────────────────────────────────────────────────────────────────────────
