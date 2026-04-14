@@ -1,0 +1,35 @@
+#pragma once
+#include <numbers>
+
+namespace usa {
+
+// Listener orientation represented as Euler angles (radians).
+struct Orientation {
+    float yaw   = 0.0f;  // rotation around vertical axis (Y), radians
+    float pitch = 0.0f;  // rotation around lateral axis (X), radians
+    float roll  = 0.0f;  // rotation around forward axis (Z), radians
+
+    Orientation() = default;
+    Orientation(float y, float p, float r) : yaw(y), pitch(p), roll(r) {}
+
+    [[nodiscard]] static Orientation fromDegrees(float yawDeg, float pitchDeg, float rollDeg) noexcept {
+        constexpr float kDeg2Rad = std::numbers::pi_v<float> / 180.0f;
+        return {yawDeg * kDeg2Rad, pitchDeg * kDeg2Rad, rollDeg * kDeg2Rad};
+    }
+
+    [[nodiscard]] Orientation operator+(const Orientation& o) const noexcept {
+        return {yaw + o.yaw, pitch + o.pitch, roll + o.roll};
+    }
+
+    [[nodiscard]] Orientation operator-(const Orientation& o) const noexcept {
+        return {yaw - o.yaw, pitch - o.pitch, roll - o.roll};
+    }
+
+    [[nodiscard]] Orientation operator*(float s) const noexcept {
+        return {yaw * s, pitch * s, roll * s};
+    }
+
+    bool operator==(const Orientation&) const = default;
+};
+
+} // namespace usa
