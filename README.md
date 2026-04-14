@@ -1,117 +1,114 @@
-# SHT
+# SHT — Sound Head Tracker
 
-A high-performance, head-tracked spatial audio engine for sim racing (iRacing) using triple monitors.
+A high-performance, head-tracked spatial audio engine for sim racing (e.g. iRacing) on triple-monitor setups.
 
-Replicates VR-style spatial audio **without moving the camera**: when the user rotates their head, the entire sound field rotates relative to the listener, keeping sound sources anchored in world space.
+Replicates VR-style spatial audio **without moving the camera**: when the user rotates their head, the entire sound field rotates in the opposite direction, keeping all sound sources anchored in world space.
 
 ---
 
-## Architecture
+## How It Works
 
 ```
 HEAD TRACKING PIPELINE
   OpenTrack
   → UDP packets (yaw, pitch, roll)
-  → tracking thread (OpenTrackUDP)
-  → orientation filter + motion prediction (MotionPredictor)
+  → OpenTrackUDP listener thread
+  → MotionPredictor (angular velocity + lookahead)
   → shared atomic orientation state
 
 AUDIO PIPELINE
-  iRacing 7.1 audio output
+  Simulator 7.1 audio output
   → virtual audio device (VB-Audio Cable / ASIO input)
-  → spatial audio engine (AudioEngine)
-  → ambisonics transform (Ambisonics)
-  → binaural renderer (BinauralRenderer)
+  → AudioEngine (PortAudio RT callback)
+  → Ambisonics (7.1 → 1st-order B-format + rotation)
+  → BinauralRenderer (B-format → stereo HRTF)
   → headphones (stereo output)
 ```
 
----
-
-## Latency Goals
-
-| Stage                | Target    |
-|----------------------|-----------|
-| Tracking             | < 1 ms    |
-| Audio buffer         | ≈ 1–2 ms  |
-| DSP processing       | < 1 ms    |
-| **Total**            | **2–5 ms**|
-
-Achieved via:
-- 64-sample audio buffers
-- Lock-free audio callback (no mutex, no allocation)
-- Pre-allocated SIMD-friendly buffers
-- Motion prediction (5–10 ms horizon)
+| Head movement | Sound field rotation          |
+|---------------|-------------------------------|
+| Turn left     | Rotates **right**             |
+| Turn right    | Rotates **left**              |
+| Look up       | Rotates **down**              |
+| Look down     | Rotates **up**                |
 
 ---
 
-## Project Structure
+## Latency Budget
 
+| Stage          | Target     |
+|----------------|------------|
+| Tracking       | < 1 ms     |
+| Audio buffer   | ≈ 1–2 ms   |
+| DSP processing | < 1 ms     |
+| **Total**      | **2–5 ms** |
+
+Achieved via 64-sample audio buffers, a lock-free RT callback (no mutex, no heap allocation), pre-allocated SIMD-friendly buffers, and motion prediction with a 5–10 ms lookahead.
+
+---
+
+## Quick Start
+
+```bash
+# 1. Install dependencies for your OS
+make deps
+
+# 2. Build
+make build
+
+# 3. Run (edit config/config.json first)
+make run
 ```
-ultra_spatial_audio/
-├── CMakeLists.txt
-├── README.md
-├── config/
-│   └── config.json
-├── src/
-│   ├── main.cpp
-│   ├── audio/
-│   │   ├── AudioEngine.{h,cpp}      — PortAudio stream, RT callback
-│   │   ├── Ambisonics.{h,cpp}       — 7.1 → B-format + rotation
-│   │   ├── BinauralRenderer.{h,cpp} — B-format → stereo HRTF
-│   │   └── DeviceManager.{h,cpp}    — device enumeration/selection
-│   ├── tracking/
-│   │   ├── OpenTrackUDP.{h,cpp}     — UDP listener thread
-│   │   └── MotionPredictor.{h,cpp}  — angular velocity + prediction
-│   ├── dsp/
-│   │   ├── SpatialMath.{h,cpp}      — Eigen rotation matrices
-│   │   └── Convolution.{h,cpp}      — overlap-save convolution
-│   ├── hrtf/
-│   │   └── HRTFLoader.{h,cpp}       — CIPIC/SOFA + synthetic dataset
-│   └── util/
-│       ├── LockFreeQueue.h           — SPSC ring buffer
-│       ├── Orientation.h             — yaw/pitch/roll struct
-│       └── Timer.h                   — high-res latency timer
-└── tests/
-    └── orientation_tests.cpp         — unit tests
+
+For all available targets:
+
+```bash
+make help
 ```
 
 ---
 
 ## Dependencies
 
-| Library          | Purpose                      | Required |
-|------------------|------------------------------|----------|
-| **PortAudio**    | Cross-platform audio I/O     | ✅       |
-| **Eigen 3**      | Matrix math for rotations    | ✅       |
-| **nlohmann/json**| Config file parsing          | ✅       |
-| FFTW3            | Optimised FFT convolution    | Optional |
-| libsndfile       | Audio file I/O (testing)     | Optional |
-| libmysofa        | SOFA HRTF file loading       | Optional |
+| Library            | Purpose                   | Required |
+|--------------------|---------------------------|----------|
+| **PortAudio**      | Cross-platform audio I/O  | ✅        |
+| **Eigen 3**        | Matrix math for rotations | ✅        |
+| **nlohmann/json**  | Config file parsing       | ✅        |
+| FFTW3              | Optimised FFT convolution | Optional |
+| libsndfile         | Audio file I/O (testing)  | Optional |
+| libmysofa          | SOFA HRTF file loading    | Optional |
 
 ### Ubuntu / Debian
 
 ```bash
-sudo apt update
-sudo apt install \
-    build-essential cmake \
+sudo apt-get install -y \
+    build-essential cmake pkg-config \
     libeigen3-dev \
     libportaudio2 portaudio19-dev \
     nlohmann-json3-dev \
-    libfftw3-dev          # optional
+    libfftw3-dev libsndfile1-dev
 ```
 
 ### macOS (Homebrew)
 
 ```bash
-brew install cmake eigen portaudio nlohmann-json fftw
+brew install cmake eigen portaudio nlohmann-json fftw libsndfile pkg-config
 ```
 
-### Windows
-
-Use [vcpkg](https://github.com/microsoft/vcpkg):
+### Windows (vcpkg)
 
 ```powershell
-vcpkg install eigen3 portaudio nlohmann-json fftw3
+git clone https://github.com/microsoft/vcpkg
+cd vcpkg && bootstrap-vcpkg.bat
+vcpkg install eigen3 portaudio nlohmann-json fftw3 libsndfile
+```
+
+Then build with:
+
+```powershell
+cmake -B build -DCMAKE_TOOLCHAIN_FILE=<vcpkg>/scripts/buildsystems/vcpkg.cmake
+cmake --build build --config Release
 ```
 
 ---
@@ -119,23 +116,67 @@ vcpkg install eigen3 portaudio nlohmann-json fftw3
 ## Build
 
 ```bash
-cd ultra_spatial_audio
-mkdir build && cd build
-cmake ..
-cmake --build . --config Release
+make build          # Release build
+make build-debug    # Debug build with symbols
+make test           # Build + run unit tests
+make clean          # Remove build directory
 ```
 
-Run tests:
+Or manually:
 
 ```bash
-ctest --output-on-failure
+cmake -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --parallel
+cd build && ctest --output-on-failure
+```
+
+---
+
+## Project Structure
+
+```
+sound-header-tracker/
+├── CMakeLists.txt
+├── Makefile
+├── config/
+│   └── config.json
+├── src/
+│   ├── main.cpp
+│   ├── app/                          — config, profiles, runtime contract
+│   │   ├── Config.{h,cpp}
+│   │   ├── ProfileStore.{h,cpp}
+│   │   ├── RuntimeContract.{h,cpp}
+│   │   └── ...
+│   ├── audio/                        — PortAudio stream + RT callback
+│   │   ├── AudioEngine.{h,cpp}
+│   │   ├── Ambisonics.{h,cpp}        — 7.1 → B-format + rotation
+│   │   ├── BinauralRenderer.{h,cpp}  — B-format → stereo HRTF
+│   │   └── DeviceManager.{h,cpp}
+│   ├── tracking/
+│   │   ├── OpenTrackUDP.{h,cpp}      — UDP listener thread
+│   │   └── MotionPredictor.{h,cpp}   — angular velocity + prediction
+│   ├── dsp/
+│   │   ├── SpatialMath.{h,cpp}       — Eigen rotation matrices
+│   │   └── Convolution.{h,cpp}       — overlap-save convolution
+│   ├── hrtf/
+│   │   └── HRTFLoader.{h,cpp}        — CIPIC/SOFA + synthetic fallback
+│   ├── pipeline/
+│   │   ├── GameModePipeline.{h,cpp}
+│   │   └── MusicModePipeline.{h,cpp}
+│   ├── ui/                           — presenter layer (MVP, headless)
+│   └── util/
+│       ├── LockFreeQueue.h           — SPSC ring buffer
+│       ├── Orientation.h             — yaw/pitch/roll struct
+│       └── Timer.h                   — high-res latency timer
+└── tests/
+    └── orientation_tests.cpp
 ```
 
 ---
 
 ## Configuration
 
-Edit `config/config.json`:
+Edit `config/config.json` before running:
 
 ```json
 {
@@ -159,10 +200,7 @@ Edit `config/config.json`:
     }
   },
   "app": {
-    "debug_logging": false,
-    "windows": {
-      "preferred_gui_stack": "qt6-widgets"
-    }
+    "debug_logging": false
   },
   "profiles": {
     "active_profile_id": "default-games",
@@ -179,23 +217,43 @@ Edit `config/config.json`:
 ```
 
 | Key | Description |
-|---|---|
-| `schema_version` | Config schema version used for migrations. |
-| `engine.audio.sample_rate` | Audio sample rate (Hz). |
-| `engine.audio.buffer_size` | Audio buffer size in samples (`1..512`, 64 recommended for low latency). |
+|-----|-------------|
+| `engine.audio.sample_rate` | Sample rate in Hz. |
+| `engine.audio.buffer_size` | Buffer size in samples (`1..512`; 64 recommended). |
 | `engine.audio.input_device` | PortAudio input device index (`-1` = default). |
 | `engine.audio.output_device` | PortAudio output device index (`-1` = default). |
-| `engine.audio.input_channels` | Number of input channels. Phase 1 keeps this fixed at `8` (7.1). |
-| `engine.audio.output_channels` | Number of output channels. Phase 1 makes this explicit and fixed at `2`. |
-| `engine.tracking.host` | UDP bind host for the OpenTrack listener (`127.0.0.1` by default). |
+| `engine.tracking.host` | UDP bind address for the OpenTrack listener. |
 | `engine.tracking.port` | UDP port OpenTrack sends orientation packets to. |
-| `engine.tracking.prediction_horizon_ms` | Motion prediction lookahead (5–10 ms typical). |
+| `engine.tracking.prediction_horizon_ms` | Motion prediction lookahead in ms (5–10 typical). |
 | `engine.hrtf.path` | Path to a CIPIC directory or SOFA file (empty = synthetic HRTF). |
 | `app.debug_logging` | Print orientation and latency diagnostics to stderr. |
-| `app.windows.preferred_gui_stack` | Windows-first GUI stack decision recorded for the upcoming desktop shell. |
-| `profiles.*` | Prepared profile metadata for future GUI/state persistence; not yet used to alter the audio pipeline. |
 
-Legacy flat configs are still accepted and migrated in memory on load.
+Legacy flat configs are accepted and migrated in memory on load.
+
+---
+
+## Running
+
+```bash
+# Normal startup
+./build/ultra_spatial_audio config/config.json
+
+# Validate config without opening the audio stream
+./build/ultra_spatial_audio --validate-only config/config.json
+
+# Print the runtime contract
+./build/ultra_spatial_audio --describe-runtime
+```
+
+On startup the engine will:
+
+1. Enumerate available audio devices
+2. Validate runtime limits and device compatibility
+3. Start the OpenTrack UDP listener
+4. Open the PortAudio stream
+5. Process audio in real-time
+
+Press **Ctrl-C** to shut down cleanly.
 
 ---
 
@@ -203,59 +261,19 @@ Legacy flat configs are still accepted and migrated in memory on load.
 
 1. Install [OpenTrack](https://github.com/opentrack/opentrack)
 2. Set output protocol to **UDP over network**
-3. Set host: `127.0.0.1`, port: `4242` (matches `tracker_port`)
-4. Packet format used: `yaw,pitch,roll` (degrees, comma-separated)
+3. Host: `127.0.0.1` — Port: `4242`
+4. Packet format: `yaw,pitch,roll` (degrees, comma-separated)
 
 ---
 
 ## Virtual Audio Device (Windows)
 
-Route iRacing 7.1 audio through a virtual cable:
+Route simulator 7.1 audio through a virtual cable into SHT:
 
 1. Install [VB-Audio Virtual Cable](https://vb-audio.com/Cable/)
-2. Set iRacing audio output to **CABLE Input (VB-Audio)**
+2. Set the simulator's audio output to **CABLE Input (VB-Audio)**
 3. Set `input_device` in `config.json` to the VB-Audio CABLE index
-4. For lowest latency, use an **ASIO** device (Voicemeeter ASIO or ASIO4ALL)
-
----
-
-## Running
-
-```bash
-./ultra_spatial_audio [path/to/config.json]
-./ultra_spatial_audio --validate-only [path/to/config.json]
-./ultra_spatial_audio --describe-runtime
-```
-
-The application will:
-1. Enumerate and print available audio devices
-2. Validate runtime limits and device compatibility before opening the stream
-3. Start OpenTrack UDP listener
-4. Open the audio stream
-5. Process audio in real-time
-
-Press **Ctrl-C** to shut down cleanly.
-
-## Runtime Contract
-
-Use `--describe-runtime` to print the current bootstrap contract with each field marked as `required`, `optional`, or `prepared`.
-
-## Windows GUI Direction
-
-Phase 1 standardises the Windows-first GUI direction on **Qt 6 Widgets** over a C++ backend. The value is recorded in config and runtime contract metadata now, but no GUI dependency is linked into the core yet.
-
----
-
-## Head Rotation Behaviour
-
-| Head movement    | Sound field rotation            |
-|------------------|---------------------------------|
-| Turn left        | Sound field rotates **right**   |
-| Turn right       | Sound field rotates **left**    |
-| Look up          | Sound field rotates **down**    |
-| Look down        | Sound field rotates **up**      |
-
-This preserves the world-space position of all audio sources.
+4. For lowest latency use an **ASIO** device (Voicemeeter ASIO or ASIO4ALL)
 
 ---
 
