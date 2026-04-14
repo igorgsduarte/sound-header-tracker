@@ -1,0 +1,111 @@
+#include "pipeline/MusicModePipeline.h"
+
+#include <cstdio>
+#include <filesystem>
+
+namespace usa {
+
+MusicModePipeline::~MusicModePipeline() {
+    stop();
+}
+
+namespace {
+
+void loadHRTFMusic(const std::string& hrtfPath, HRTFLoader& hrtf) {
+    if (hrtfPath.empty()) {
+        hrtf.loadSynthetic();
+        std::fprintf(stderr, "[MusicPipeline] No HRTF path — using synthetic dataset\n");
+        return;
+    }
+    std::error_code ec;
+    const bool loaded = std::filesystem::is_directory(hrtfPath, ec)
+                            ? hrtf.loadCIPIC(hrtfPath)
+                            : hrtf.loadSOFA(hrtfPath);
+    if (!loaded) {
+        std::fprintf(stderr, "[MusicPipeline] HRTF load failed — using synthetic dataset\n");
+    }
+}
+
+} // namespace
+
+bool MusicModePipeline::prepare(const AppProfile& profile, DeviceManager& /*devMgr*/) {
+    profile_  = profile;
+    prepared_ = false;
+    tracker_.reset();
+    predictor_.reset();
+
+    loadHRTFMusic(profile.audio.hrtfPath, hrtf_);
+    engine_.setHRTF(hrtf_);
+
+    if (profile.tracker.enabled) {
+        predictor_ = std::make_unique<MotionPredictor>(profile.tracker.predictionHorizonMs);
+        tracker_   = std::make_unique<OpenTrackUDP>();
+        engine_.setPredictor(predictor_.get());
+        engine_.setTracker(tracker_.get());
+    }
+
+    AudioConfig audioCfg;
+    audioCfg.sampleRate     = profile.audio.sampleRate;
+    audioCfg.bufferSize     = static_cast<std::size_t>(profile.audio.bufferSize);
+    audioCfg.inputDevice    = profile.audio.inputDevice;
+    audioCfg.outputDevice   = profile.audio.outputDevice;
+    audioCfg.inputChannels  = profile.audio.inputChannels;  // 2 for Music mode
+    audioCfg.outputChannels = profile.audio.outputChannels;
+    audioCfg.engineMode     = AudioEngineMode::StereoBinaural;
+
+    if (!engine_.open(audioCfg)) {
+        std::fprintf(stderr, "[MusicPipeline] Failed to open audio stream\n");
+        return false;
+    }
+
+    prepared_ = true;
+    return true;
+}
+
+bool MusicModePipeline::start() {
+    if (!prepared_) {
+        std::fprintf(stderr, "[MusicPipeline] start() called before prepare()\n");
+        return false;
+    }
+
+    if (tracker_ && profile_.tracker.enabled) {
+        if (!tracker_->start(profile_.tracker.host,
+                             static_cast<uint16_t>(profile_.tracker.port))) {
+            std::fprintf(stderr,
+                         "[MusicPipeline] Failed to start tracker — using head-locked mode\n");
+        }
+    }
+
+    if (!engine_.start()) {
+        std::fprintf(stderr, "[MusicPipeline] Failed to start audio engine\n");
+        if (tracker_) tracker_->stop();
+        return false;
+    }
+
+    std::fprintf(stderr, "[MusicPipeline] Running  profile=%s  tracking=%s\n",
+                 profile_.id.c_str(),
+                 profile_.tracker.enabled ? "on" : "off");
+    return true;
+}
+
+void MusicModePipeline::stop() {
+    engine_.stop();
+    engine_.close();
+    if (tracker_) tracker_->stop();
+    prepared_ = false;
+}
+
+bool MusicModePipeline::isRunning() const noexcept {
+    return engine_.isRunning();
+}
+
+PipelineStatus MusicModePipeline::status() const {
+    PipelineStatus s;
+    s.running        = engine_.isRunning();
+    s.trackerActive  = tracker_ != nullptr && tracker_->isRunning();
+    s.lastCallbackMs = engine_.lastCallbackMs();
+    s.activePresetId = profile_.activePresetId;
+    return s;
+}
+
+} // namespace usa

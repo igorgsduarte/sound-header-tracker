@@ -23,10 +23,20 @@ bool AudioEngine::open(const AudioConfig& cfg) {
                      cfg.bufferSize, kMaxBlockSize);
         return false;
     }
-    if (cfg.inputChannels != static_cast<int>(kSurroundChannels)) {
-        std::fprintf(stderr, "[AudioEngine] Unsupported input channel count: %d (expected %zu)\n",
-                     cfg.inputChannels, kSurroundChannels);
-        return false;
+    if (cfg.engineMode == AudioEngineMode::Surround71Binaural) {
+        if (cfg.inputChannels != static_cast<int>(kSurroundChannels)) {
+            std::fprintf(stderr,
+                         "[AudioEngine] Surround71Binaural requires %zu input channels, got %d\n",
+                         kSurroundChannels, cfg.inputChannels);
+            return false;
+        }
+    } else if (cfg.engineMode == AudioEngineMode::StereoBinaural) {
+        if (cfg.inputChannels != 2) {
+            std::fprintf(stderr,
+                         "[AudioEngine] StereoBinaural requires 2 input channels, got %d\n",
+                         cfg.inputChannels);
+            return false;
+        }
     }
     if (cfg.outputChannels != 2) {
         std::fprintf(stderr, "[AudioEngine] Unsupported output channel count: %d (expected 2)\n",
@@ -70,8 +80,10 @@ bool AudioEngine::open(const AudioConfig& cfg) {
         stream_ = nullptr;
         return false;
     }
-    std::fprintf(stderr, "[AudioEngine] Stream opened  sr=%.0f  buf=%zu\n",
-                 cfg.sampleRate, cfg.bufferSize);
+    engineMode_ = cfg.engineMode;
+    std::fprintf(stderr, "[AudioEngine] Stream opened  sr=%.0f  buf=%zu  mode=%s\n",
+                 cfg.sampleRate, cfg.bufferSize,
+                 cfg.engineMode == AudioEngineMode::StereoBinaural ? "stereo-binaural" : "surround71-binaural");
     return true;
 }
 
@@ -143,14 +155,28 @@ int AudioEngine::onAudio(const float* input, float* output, unsigned long frames
             orientation = measured;
         }
     }
+    // StereoBinaural without an attached tracker uses identity orientation (head-locked).
 
-    // 2. Encode 7.1 → B-format and rotate by listener orientation
-    ambisonics_.process(input, static_cast<std::size_t>(frames), orientation, bformat_);
+    // 2. Prepare the input buffer passed to Ambisonics
+    const float* processInput = input;
+    if (engineMode_ == AudioEngineMode::StereoBinaural) {
+        // Zero-pad stereo to 8-channel interleaved: ch0=FrontLeft, ch1=FrontRight, rest=0.
+        for (unsigned long i = 0; i < frames; ++i) {
+            expandedInput_[i * kSurroundChannels + 0] = input[i * 2 + 0];
+            expandedInput_[i * kSurroundChannels + 1] = input[i * 2 + 1];
+            for (std::size_t ch = 2; ch < kSurroundChannels; ++ch)
+                expandedInput_[i * kSurroundChannels + ch] = 0.0f;
+        }
+        processInput = expandedInput_;
+    }
 
-    // 3. Binaural rendering: B-format → stereo
+    // 3. Encode → B-format and rotate by listener orientation
+    ambisonics_.process(processInput, static_cast<std::size_t>(frames), orientation, bformat_);
+
+    // 4. Binaural rendering: B-format → stereo
     renderer_.process(bformat_, static_cast<std::size_t>(frames), outLeft_, outRight_);
 
-    // 4. Write interleaved stereo output
+    // 5. Write interleaved stereo output
     for (unsigned long i = 0; i < frames; ++i) {
         output[i * 2 + 0] = outLeft_[i];
         output[i * 2 + 1] = outRight_[i];

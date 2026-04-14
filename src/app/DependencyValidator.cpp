@@ -1,5 +1,6 @@
 #include "app/DependencyValidator.h"
 
+#include "app/ModeCapabilities.h"
 #include "audio/Ambisonics.h"
 
 #include <bit>
@@ -13,12 +14,12 @@ namespace {
 constexpr int kExpectedOutputChannels = 2;
 
 ValidationIssue makeIssue(std::string code,
-                          std::string summary,
-                          std::string detail,
-                          std::string remediation,
-                          ValidationStatus status,
-                          ValidationSeverity severity,
-                          std::string component = "bootstrap") {
+                           std::string summary,
+                           std::string detail,
+                           std::string remediation,
+                           ValidationStatus status,
+                           ValidationSeverity severity,
+                           std::string component = "bootstrap") {
     ValidationIssue issue;
     issue.code = std::move(code);
     issue.component = std::move(component);
@@ -33,8 +34,10 @@ ValidationIssue makeIssue(std::string code,
 } // namespace
 
 ValidationReport DependencyValidator::validateStartup(const AppConfig& config,
-                                                      const DeviceManager& deviceManager) const {
+                                                      const DeviceManager& deviceManager,
+                                                      OperatingMode mode) const {
     ValidationReport report;
+    const ModeRequirements req = requirementsFor(mode);
 
     if (config.engine.sampleRate <= 0.0) {
         report.add(makeIssue(
@@ -73,15 +76,33 @@ ValidationReport DependencyValidator::validateStartup(const AppConfig& config,
             ValidationSeverity::Warning));
     }
 
-    if (config.engine.inputChannels != static_cast<int>(kSurroundChannels)) {
+    // Input channel validation is mode-specific.
+    if (req.requiredInputChannels > 0 &&
+        config.engine.inputChannels != req.requiredInputChannels) {
         report.add(makeIssue(
             "engine.input-channels",
-            "The current game pipeline only supports 7.1 input.",
+            std::string("Mode '") + toString(mode) + "' requires " +
+                std::to_string(req.requiredInputChannels) + " input channels.",
             "engine.audio.input_channels=" + std::to_string(config.engine.inputChannels) +
-                ", expected " + std::to_string(kSurroundChannels) + ".",
-            "Keep engine.audio.input_channels at 8 until mode-specific pipelines are introduced.",
+                ", expected " + std::to_string(req.requiredInputChannels) + ".",
+            req.requiredInputChannels == 8
+                ? "Keep engine.audio.input_channels at 8 for Games mode (7.1 surround)."
+                : "Set engine.audio.input_channels to match the mode requirement.",
             ValidationStatus::Failed,
             ValidationSeverity::Error));
+    } else if (req.requiredInputChannels < 0) {
+        if (config.engine.inputChannels < req.minInputChannels ||
+            config.engine.inputChannels > req.maxInputChannels) {
+            report.add(makeIssue(
+                "engine.input-channels-range",
+                std::string("Input channels out of range for mode '") + toString(mode) + "'.",
+                "engine.audio.input_channels=" + std::to_string(config.engine.inputChannels) +
+                    ", valid range is " + std::to_string(req.minInputChannels) +
+                    ".." + std::to_string(req.maxInputChannels) + ".",
+                "Set engine.audio.input_channels within the allowed range for this mode.",
+                ValidationStatus::Failed,
+                ValidationSeverity::Error));
+        }
     }
 
     if (config.engine.outputChannels != kExpectedOutputChannels) {
@@ -95,42 +116,56 @@ ValidationReport DependencyValidator::validateStartup(const AppConfig& config,
             ValidationSeverity::Error));
     }
 
-    if (config.engine.trackerHost.empty()) {
-        report.add(makeIssue(
-            "tracking.host-empty",
-            "Tracker host cannot be empty.",
-            "engine.tracking.host is empty.",
-            "Set engine.tracking.host to 127.0.0.1, localhost or another valid IPv4 bind host.",
-            ValidationStatus::Failed,
-            ValidationSeverity::Error));
-    }
+    // Tracker validation is only required for Games mode.
+    if (req.trackingRequired) {
+        if (config.engine.trackerHost.empty()) {
+            report.add(makeIssue(
+                "tracking.host-empty",
+                "Tracker host cannot be empty.",
+                "engine.tracking.host is empty.",
+                "Set engine.tracking.host to 127.0.0.1, localhost or another valid IPv4 bind host.",
+                ValidationStatus::Failed,
+                ValidationSeverity::Error));
+        }
 
-    if (config.engine.trackerPort <= 0 || config.engine.trackerPort > 65535) {
-        report.add(makeIssue(
-            "tracking.port-range",
-            "Tracker port must stay within the UDP port range.",
-            "engine.tracking.port=" + std::to_string(config.engine.trackerPort),
-            "Set engine.tracking.port to a value between 1 and 65535.",
-            ValidationStatus::Failed,
-            ValidationSeverity::Error));
-    }
+        if (config.engine.trackerPort <= 0 || config.engine.trackerPort > 65535) {
+            report.add(makeIssue(
+                "tracking.port-range",
+                "Tracker port must stay within the UDP port range.",
+                "engine.tracking.port=" + std::to_string(config.engine.trackerPort),
+                "Set engine.tracking.port to a value between 1 and 65535.",
+                ValidationStatus::Failed,
+                ValidationSeverity::Error));
+        }
 
-    if (config.engine.predictionHorizonMs < 0.0) {
+        if (config.engine.predictionHorizonMs < 0.0) {
+            report.add(makeIssue(
+                "tracking.prediction-horizon",
+                "Prediction horizon cannot be negative.",
+                "engine.tracking.prediction_horizon_ms=" +
+                    std::to_string(config.engine.predictionHorizonMs),
+                "Set engine.tracking.prediction_horizon_ms to zero or a small positive value.",
+                ValidationStatus::Failed,
+                ValidationSeverity::Error));
+        } else if (config.engine.predictionHorizonMs > 20.0) {
+            report.add(makeIssue(
+                "tracking.prediction-horizon-warning",
+                "Prediction horizon is unusually large for a low-latency head tracker.",
+                "engine.tracking.prediction_horizon_ms=" +
+                    std::to_string(config.engine.predictionHorizonMs),
+                "Keep the horizon around 5-10 ms unless you are compensating for a measured pipeline delay.",
+                ValidationStatus::Warning,
+                ValidationSeverity::Warning));
+        }
+    } else if (req.trackingSupported && config.engine.predictionHorizonMs < 0.0) {
         report.add(makeIssue(
             "tracking.prediction-horizon",
             "Prediction horizon cannot be negative.",
-            "engine.tracking.prediction_horizon_ms=" + std::to_string(config.engine.predictionHorizonMs),
+            "engine.tracking.prediction_horizon_ms=" +
+                std::to_string(config.engine.predictionHorizonMs),
             "Set engine.tracking.prediction_horizon_ms to zero or a small positive value.",
             ValidationStatus::Failed,
             ValidationSeverity::Error));
-    } else if (config.engine.predictionHorizonMs > 20.0) {
-        report.add(makeIssue(
-            "tracking.prediction-horizon-warning",
-            "Prediction horizon is unusually large for a low-latency head tracker.",
-            "engine.tracking.prediction_horizon_ms=" + std::to_string(config.engine.predictionHorizonMs),
-            "Keep the horizon around 5-10 ms unless you are compensating for a measured pipeline delay.",
-            ValidationStatus::Warning,
-            ValidationSeverity::Warning));
     }
 
     if (config.engine.hrtfPath.empty()) {
@@ -172,11 +207,11 @@ ValidationReport DependencyValidator::validateStartup(const AppConfig& config,
         config.engine.inputChannels > 0 &&
         config.engine.outputChannels > 0) {
         AudioStreamRequest request;
-        request.inputDevice = config.engine.inputDevice;
-        request.outputDevice = config.engine.outputDevice;
-        request.inputChannels = config.engine.inputChannels;
+        request.inputDevice    = config.engine.inputDevice;
+        request.outputDevice   = config.engine.outputDevice;
+        request.inputChannels  = config.engine.inputChannels;
         request.outputChannels = config.engine.outputChannels;
-        request.sampleRate = config.engine.sampleRate;
+        request.sampleRate     = config.engine.sampleRate;
 
         const DeviceValidationReport deviceReport = deviceManager.validateSelection(request);
         for (const auto& issue : deviceReport.issues) {

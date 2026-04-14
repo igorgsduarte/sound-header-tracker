@@ -1,0 +1,49 @@
+#pragma once
+
+#include "pipeline/IPipeline.h"
+#include "audio/AudioEngine.h"
+#include "hrtf/HRTFLoader.h"
+#include "tracking/OpenTrackUDP.h"
+#include "tracking/MotionPredictor.h"
+#include <memory>
+
+namespace usa {
+
+// MusicModePipeline: stereo input → optional binaural rendering → stereo output.
+//
+// Head tracking is optional and disabled by default, making the sound field
+// head-locked (independent of head movement). Enable tracking in the profile
+// to obtain a world-locked experience where the stereo image stays in place as
+// the listener's head rotates.
+//
+// DSP path: stereo input is zero-padded to 7.1 before the existing Ambisonics
+// encoder, treating channels 0/1 as front-left and front-right. This provides
+// a functional stereo binaural path using the current engine; a dedicated
+// stereo DSP path can be substituted in a later phase.
+class MusicModePipeline final : public IPipeline {
+public:
+    MusicModePipeline() = default;
+    ~MusicModePipeline() override;
+
+    [[nodiscard]] bool prepare(const AppProfile& profile,
+                               DeviceManager& devMgr) override;
+    [[nodiscard]] bool start() override;
+    void               stop()  override;
+
+    [[nodiscard]] bool          isRunning() const noexcept override;
+    [[nodiscard]] OperatingMode mode()      const noexcept override { return OperatingMode::Music; }
+    [[nodiscard]] PipelineStatus status()   const          override;
+
+private:
+    AppProfile   profile_;
+    HRTFLoader   hrtf_;
+    AudioEngine  engine_;
+
+    // Tracker is optional in Music mode.
+    std::unique_ptr<OpenTrackUDP>    tracker_;
+    std::unique_ptr<MotionPredictor> predictor_;
+
+    bool prepared_ = false;
+};
+
+} // namespace usa

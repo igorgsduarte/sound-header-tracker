@@ -1,0 +1,28 @@
+#pragma once
+
+#include "app/AppServices.h"
+#include "app/ProfileModel.h"
+#include "audio/DeviceManager.h"
+
+namespace usa {
+
+// Base interface for all audio processing pipelines.
+// Each pipeline owns its engine objects and manages their full lifecycle.
+class IPipeline {
+public:
+    virtual ~IPipeline() = default;
+
+    // Set up all engine objects from the profile.
+    // DeviceManager is passed for channel/device validation.
+    [[nodiscard]] virtual bool prepare(const AppProfile& profile,
+                                       DeviceManager& devMgr) = 0;
+
+    [[nodiscard]] virtual bool start() = 0;
+    virtual void               stop()  = 0;
+
+    [[nodiscard]] virtual bool          isRunning() const noexcept = 0;
+    [[nodiscard]] virtual OperatingMode mode()      const noexcept = 0;
+    [[nodiscard]] virtual PipelineStatus status()   const          = 0;
+};
+
+} // namespace usa

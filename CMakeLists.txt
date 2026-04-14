@@ -85,6 +85,9 @@ endif()
 set(USA_SOURCES
     src/app/Config.cpp
     src/app/DependencyValidator.cpp
+    src/app/ModeCapabilities.cpp
+    src/app/PresetCatalog.cpp
+    src/app/ProfileStore.cpp
     src/app/RuntimeContract.cpp
     src/audio/AudioEngine.cpp
     src/audio/Ambisonics.cpp
@@ -94,6 +97,8 @@ set(USA_SOURCES
     src/dsp/Convolution.cpp
     src/dsp/SpatialMath.cpp
     src/hrtf/HRTFLoader.cpp
+    src/pipeline/GameModePipeline.cpp
+    src/pipeline/MusicModePipeline.cpp
     src/tracking/OpenTrackUDP.cpp
     src/tracking/MotionPredictor.cpp
 )

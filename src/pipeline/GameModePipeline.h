@@ -1,0 +1,36 @@
+#pragma once
+
+#include "pipeline/IPipeline.h"
+#include "audio/AudioEngine.h"
+#include "hrtf/HRTFLoader.h"
+#include "tracking/OpenTrackUDP.h"
+#include "tracking/MotionPredictor.h"
+
+namespace usa {
+
+// GameModePipeline: 7.1 surround → B-format Ambisonics → binaural stereo.
+// Requires an active head tracker and an 8-channel input device.
+class GameModePipeline final : public IPipeline {
+public:
+    GameModePipeline() = default;
+    ~GameModePipeline() override;
+
+    [[nodiscard]] bool prepare(const AppProfile& profile,
+                               DeviceManager& devMgr) override;
+    [[nodiscard]] bool start() override;
+    void               stop()  override;
+
+    [[nodiscard]] bool          isRunning() const noexcept override;
+    [[nodiscard]] OperatingMode mode()      const noexcept override { return OperatingMode::Games; }
+    [[nodiscard]] PipelineStatus status()   const          override;
+
+private:
+    AppProfile      profile_;
+    HRTFLoader      hrtf_;
+    OpenTrackUDP    tracker_;
+    MotionPredictor predictor_{7.0};
+    AudioEngine     engine_;
+    bool            prepared_ = false;
+};
+
+} // namespace usa

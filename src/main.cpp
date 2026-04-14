@@ -1,20 +1,20 @@
 #include "app/Config.h"
 #include "app/DependencyValidator.h"
+#include "app/OperatingMode.h"
+#include "app/ProfileStore.h"
 #include "app/RuntimeContract.h"
 #include "app/Validation.h"
-#include "audio/AudioEngine.h"
 #include "audio/DeviceManager.h"
 #include "audio/PortAudioContext.h"
-#include "hrtf/HRTFLoader.h"
-#include "tracking/MotionPredictor.h"
-#include "tracking/OpenTrackUDP.h"
+#include "pipeline/GameModePipeline.h"
+#include "pipeline/MusicModePipeline.h"
 
 #include <atomic>
 #include <csignal>
 #include <chrono>
 #include <cstdlib>
 #include <cstdio>
-#include <filesystem>
+#include <memory>
 #include <string>
 #include <thread>
 
@@ -64,24 +64,6 @@ CliOptions parseArgs(int argc, char* argv[]) {
     return options;
 }
 
-void loadHRTF(const usa::EngineConfig& config, usa::HRTFLoader& hrtf) {
-    if (config.hrtfPath.empty()) {
-        hrtf.loadSynthetic();
-        std::fprintf(stderr, "[main] No HRTF path specified — using synthetic dataset\n");
-        return;
-    }
-
-    const std::filesystem::path hrtfPath(config.hrtfPath);
-    std::error_code ec;
-    const bool loaded = std::filesystem::is_directory(hrtfPath, ec)
-        ? hrtf.loadCIPIC(config.hrtfPath)
-        : hrtf.loadSOFA(config.hrtfPath);
-
-    if (!loaded) {
-        std::fprintf(stderr, "[main] HRTF load failed — using synthetic dataset\n");
-    }
-}
-
 } // namespace
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -106,7 +88,8 @@ int main(int argc, char* argv[]) {
 
     usa::PortAudioContext portAudio;
     if (!portAudio.initialize()) {
-        std::fprintf(stderr, "[main] PortAudio initialization failed: %s\n", portAudio.lastError().c_str());
+        std::fprintf(stderr, "[main] PortAudio initialization failed: %s\n",
+                     portAudio.lastError().c_str());
         return 1;
     }
 
@@ -118,8 +101,21 @@ int main(int argc, char* argv[]) {
     devMgr.selectInput(configResult.config.engine.inputDevice);
     devMgr.selectOutput(configResult.config.engine.outputDevice);
 
+    // Resolve the active profile.
+    usa::ProfileStore profileStore;
+    const auto activeProfileOpt = profileStore.activeProfile(configResult.config);
+    if (!activeProfileOpt.has_value()) {
+        std::fprintf(stderr, "[main] No active profile could be resolved\n");
+        return 1;
+    }
+    const usa::AppProfile& profile = *activeProfileOpt;
+    const usa::OperatingMode mode  = profile.mode;
+
+    // Mode-aware startup validation.
     const usa::DependencyValidator dependencyValidator;
-    usa::appendValidationReport(validation, dependencyValidator.validateStartup(configResult.config, devMgr));
+    usa::appendValidationReport(
+        validation,
+        dependencyValidator.validateStartup(configResult.config, devMgr, mode));
 
     if (!validation.issues.empty()) {
         usa::printValidationReport(validation);
@@ -136,80 +132,58 @@ int main(int argc, char* argv[]) {
         return 1;
     }
 
-    const auto& engineCfg = configResult.config.engine;
-    const bool debugLog = configResult.config.app.debugLogging;
-
     std::fprintf(stderr,
         "[main] Configuration:\n"
-        "       schema=%d  active_profile=%s\n"
-        "       sample_rate=%g  buffer=%d  tracker=%s:%d\n"
-        "       input_ch=%d  output_ch=%d  pred_horizon=%.1f ms\n",
+        "       schema=%d  profile=%s  mode=%s\n"
+        "       sample_rate=%g  buffer=%d  pred_horizon=%.1f ms\n",
         configResult.config.schemaVersion,
-        configResult.config.activeProfileId.c_str(),
-        engineCfg.sampleRate, engineCfg.bufferSize,
-        engineCfg.trackerHost.c_str(), engineCfg.trackerPort,
-        engineCfg.inputChannels, engineCfg.outputChannels, engineCfg.predictionHorizonMs);
+        profile.id.c_str(),
+        usa::toString(mode),
+        profile.audio.sampleRate,
+        profile.audio.bufferSize,
+        profile.tracker.predictionHorizonMs);
 
-    // ── Device enumeration ────────────────────────────────────────────────
     devMgr.printDevices();
 
-    // ── HRTF loading ──────────────────────────────────────────────────────
-    usa::HRTFLoader hrtf;
-    loadHRTF(engineCfg, hrtf);
-
-    // ── Head tracking ─────────────────────────────────────────────────────
-    usa::OpenTrackUDP tracker;
-    usa::MotionPredictor predictor(engineCfg.predictionHorizonMs);
-
-    if (!tracker.start(engineCfg.trackerHost, static_cast<uint16_t>(engineCfg.trackerPort))) {
-        std::fprintf(stderr, "[main] Failed to start OpenTrack listener — orientation will be zero\n");
+    // Create and prepare the mode-appropriate pipeline.
+    std::unique_ptr<usa::IPipeline> pipeline;
+    if (mode == usa::OperatingMode::Games) {
+        pipeline = std::make_unique<usa::GameModePipeline>();
+    } else {
+        pipeline = std::make_unique<usa::MusicModePipeline>();
     }
 
-    // ── Audio engine ──────────────────────────────────────────────────────
-    usa::AudioEngine engine;
-    engine.setHRTF(hrtf);
-    engine.setTracker(&tracker);
-    engine.setPredictor(&predictor);
-
-    usa::AudioConfig audioCfg;
-    audioCfg.sampleRate = engineCfg.sampleRate;
-    audioCfg.bufferSize = static_cast<std::size_t>(engineCfg.bufferSize);
-    audioCfg.inputDevice = engineCfg.inputDevice;
-    audioCfg.outputDevice = engineCfg.outputDevice;
-    audioCfg.inputChannels = engineCfg.inputChannels;
-    audioCfg.outputChannels = engineCfg.outputChannels;
-    audioCfg.hrtfPath = engineCfg.hrtfPath;
-
-    if (!engine.open(audioCfg)) {
-        std::fprintf(stderr, "[main] Failed to open audio stream\n");
-        tracker.stop();
+    if (!pipeline->prepare(profile, devMgr)) {
+        std::fprintf(stderr, "[main] Pipeline prepare failed\n");
         return 1;
     }
 
-    if (!engine.start()) {
-        std::fprintf(stderr, "[main] Failed to start audio engine\n");
-        tracker.stop();
+    if (!pipeline->start()) {
+        std::fprintf(stderr, "[main] Pipeline start failed\n");
         return 1;
     }
 
     std::fprintf(stderr, "[main] Ultra Spatial Audio running.  Press Ctrl-C to stop.\n");
 
     // ── Main loop ─────────────────────────────────────────────────────────
+    const bool debugLog = configResult.config.app.debugLogging;
     while (gRunning.load(std::memory_order_acquire)) {
         std::this_thread::sleep_for(std::chrono::milliseconds(100));
 
         if (debugLog) {
-            usa::Orientation o = tracker.getOrientation();
-            std::fprintf(stderr, "[diag] yaw=%.1f  pitch=%.1f  roll=%.1f  callback=%.3f ms\n",
-                         o.yaw, o.pitch, o.roll, engine.lastCallbackMs());
+            const usa::PipelineStatus ps = pipeline->status();
+            std::fprintf(stderr,
+                         "[diag] mode=%s  running=%s  tracker=%s  callback=%.3f ms\n",
+                         usa::toString(mode),
+                         ps.running ? "yes" : "no",
+                         ps.trackerActive ? "active" : "off",
+                         ps.lastCallbackMs);
         }
     }
 
     // ── Shutdown ──────────────────────────────────────────────────────────
     std::fprintf(stderr, "\n[main] Shutting down…\n");
-    engine.stop();
-    engine.close();
-    tracker.stop();
+    pipeline->stop();
 
     return 0;
 }

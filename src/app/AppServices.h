@@ -1,0 +1,49 @@
+#pragma once
+
+#include "app/OperatingMode.h"
+#include "app/ProfileModel.h"
+#include "app/PresetCatalog.h"
+#include "app/Validation.h"
+#include "audio/DeviceManager.h"
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace usa {
+
+// Snapshot of the running pipeline for display in the GUI.
+struct PipelineStatus {
+    bool        running        = false;
+    bool        trackerActive  = false;
+    double      lastCallbackMs = 0.0;
+    std::string activePresetId;
+    std::string lastError;
+};
+
+// Pure interface consumed by the GUI layer and test doubles.
+// The GUI must never call core audio/tracking APIs directly —
+// all interactions go through IAppServices.
+class IAppServices {
+public:
+    virtual ~IAppServices() = default;
+
+    // Pre-flight validation for the given mode using current devices and config.
+    [[nodiscard]] virtual ValidationReport validateForMode(OperatingMode mode) const = 0;
+
+    // Profile management
+    [[nodiscard]] virtual std::vector<AppProfile>   listProfiles()  const = 0;
+    [[nodiscard]] virtual std::optional<AppProfile> activeProfile() const = 0;
+    [[nodiscard]] virtual bool switchToProfile(const std::string& profileId) = 0;
+
+    // Presets
+    [[nodiscard]] virtual std::vector<Preset> presetsForMode(OperatingMode mode) const = 0;
+    [[nodiscard]] virtual bool applyPreset(const std::string& presetId) = 0;
+
+    // Pipeline lifecycle and status
+    [[nodiscard]] virtual PipelineStatus pipelineStatus() const = 0;
+
+    // Device enumeration
+    [[nodiscard]] virtual std::vector<AudioDeviceInfo> listDevices() const = 0;
+};
+
+} // namespace usa

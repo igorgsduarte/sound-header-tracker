@@ -14,14 +14,24 @@
 
 namespace usa {
 
+// Selects the audio processing path used by AudioEngine.
+enum class AudioEngineMode {
+    // 7.1 surround input → B-format Ambisonics → binaural stereo (Games).
+    Surround71Binaural,
+    // Stereo input → zero-padded Ambisonics → binaural stereo (Music).
+    // Head-locked by default; attach a tracker to enable world-locked mode.
+    StereoBinaural,
+};
+
 struct AudioConfig {
-    double      sampleRate    = 48000.0;
-    std::size_t bufferSize    = 64;
-    int         inputDevice   = -1;   // -1 = default
-    int         outputDevice  = -1;
-    int         inputChannels = 8;
-    int         outputChannels = 2;
-    std::string hrtfPath;
+    double          sampleRate    = 48000.0;
+    std::size_t     bufferSize    = 64;
+    int             inputDevice   = -1;   // -1 = default
+    int             outputDevice  = -1;
+    int             inputChannels = 8;
+    int             outputChannels = 2;
+    std::string     hrtfPath;
+    AudioEngineMode engineMode    = AudioEngineMode::Surround71Binaural;
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -83,9 +93,12 @@ private:
     float bformat_[kAmbiChannels][kMaxBlockSize]{};
     float outLeft_ [kMaxBlockSize]{};
     float outRight_[kMaxBlockSize]{};
+    // Expansion buffer for StereoBinaural mode: stereo input zero-padded to 7.1
+    float expandedInput_[kMaxBlockSize * kSurroundChannels]{};
 
     std::atomic<double> lastCallbackMs_{0.0};
     Timer               callbackTimer_;
+    AudioEngineMode     engineMode_{AudioEngineMode::Surround71Binaural};
 };
 
 } // namespace usa
