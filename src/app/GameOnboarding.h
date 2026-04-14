@@ -21,6 +21,7 @@ struct OnboardingStep {
     std::string heading;       // Short headline, e.g. "Install a virtual audio cable"
     std::string instructions;  // Detailed paragraph shown in the UI
     std::string downloadUrl;   // Optional; non-empty = show a "Download" button
+    std::string installCommand; // Optional; non-empty = show an "Open Terminal" button
     bool        requiresRestart = false;  // Step requires game/OS restart
 };
 

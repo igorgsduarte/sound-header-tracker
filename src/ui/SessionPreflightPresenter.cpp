@@ -50,9 +50,21 @@ void SessionPreflightPresenter::run() {
             ? ""
             : "Install VB-Audio Virtual Cable (Windows) or BlackHole 16ch (macOS).";
 
-        vm_.items.push_back(checkFromReadiness(
+#if defined(_WIN32)
+        static constexpr const char* kVirtualDeviceInstallCmd =
+            "winget install VBAudioSoftware.VB-CABLE";
+#elif defined(__APPLE__)
+        static constexpr const char* kVirtualDeviceInstallCmd =
+            "brew install blackhole-16ch";
+#else
+        static constexpr const char* kVirtualDeviceInstallCmd = "";
+#endif
+
+        auto vdItem = checkFromReadiness(
             "virtual-device", "Virtual Audio Cable",
-            vdOk, vdDetail, vdRem, true));
+            vdOk, vdDetail, vdRem, true);
+        if (!vdOk) vdItem.installCommand = kVirtualDeviceInstallCmd;
+        vm_.items.push_back(std::move(vdItem));
     }
 
     // 4. HRTF (optional)
@@ -65,15 +77,25 @@ void SessionPreflightPresenter::run() {
         false));  // not required — degraded mode is acceptable
 
     // 5. Head tracker (optional)
-    vm_.items.push_back(checkFromReadiness(
-        "tracker", "Head Tracker",
-        r.trackerConnected,
-        r.trackerConnected
-            ? r.trackerNote
-            : "Tracker not configured or not responding.",
-        "Install opentrack and set output to UDP " + config_.engine.trackerHost +
-            ":" + std::to_string(config_.engine.trackerPort) + ".",
-        false));  // optional — head-locked mode is fine
+    {
+#if defined(_WIN32)
+        static constexpr const char* kTrackerInstallCmd =
+            "winget install opentrack.opentrack";
+#else
+        static constexpr const char* kTrackerInstallCmd = "";
+#endif
+        auto trackerItem = checkFromReadiness(
+            "tracker", "Head Tracker",
+            r.trackerConnected,
+            r.trackerConnected
+                ? r.trackerNote
+                : "Tracker not configured or not responding.",
+            "Install opentrack and set output to UDP " + config_.engine.trackerHost +
+                ":" + std::to_string(config_.engine.trackerPort) + ".",
+            false);  // optional — head-locked mode is fine
+        if (!r.trackerConnected) trackerItem.installCommand = kTrackerInstallCmd;
+        vm_.items.push_back(std::move(trackerItem));
+    }
 
     // 6. Pipeline engine (required)
     {

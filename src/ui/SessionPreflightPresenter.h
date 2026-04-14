@@ -35,6 +35,7 @@ struct PreflightCheckItem {
     PreflightStatus status         = PreflightStatus::Fail;
     std::string     detail;        // one-line description of the result
     std::string     remediation;   // shown only on Warning/Fail
+    std::string     installCommand; // optional: package manager command to install the dependency
     bool            required       = true;  // false = warning only, won't block launch
 };
 

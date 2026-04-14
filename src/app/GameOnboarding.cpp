@@ -4,6 +4,18 @@
 
 namespace usa {
 
+// Platform-specific install commands surfaced as "Open Terminal" actions.
+#if defined(_WIN32)
+static constexpr const char* kVirtualCableInstallCmd = "winget install VBAudioSoftware.VB-CABLE";
+static constexpr const char* kOpenTrackInstallCmd    = "winget install opentrack.opentrack";
+#elif defined(__APPLE__)
+static constexpr const char* kVirtualCableInstallCmd = "brew install blackhole-16ch";
+static constexpr const char* kOpenTrackInstallCmd    = "";   // no official brew formula
+#else
+static constexpr const char* kVirtualCableInstallCmd = "";
+static constexpr const char* kOpenTrackInstallCmd    = "";
+#endif
+
 // ─────────────────────────────────────────────────────────────────────────────
 // iRacing onboarding guide
 // ─────────────────────────────────────────────────────────────────────────────
@@ -22,6 +34,7 @@ static GameOnboardingGuide makeIRacingGuide() {
         "After installation, a new recording device named 'CABLE Input' or "
         "'BlackHole 16ch' will appear in your sound settings.",
         "https://vb-audio.com/Cable/",
+        kVirtualCableInstallCmd,
         true});
 
     g.steps.push_back({2,
@@ -32,6 +45,7 @@ static GameOnboardingGuide makeIRacingGuide() {
         "2. Set 'Sound Mode' to '7.1 Surround'.\n"
         "3. Enable 'Engine Sound' and 'Spotter' if desired.\n"
         "4. Click OK and restart iRacing.",
+        "",
         "",
         true});
 
@@ -45,6 +59,7 @@ static GameOnboardingGuide makeIRacingGuide() {
         "If you don't have a tracker, the engine works in head-locked mode "
         "and still provides full binaural rendering.",
         "https://github.com/opentrack/opentrack/releases",
+        kOpenTrackInstallCmd,
         false});
 
     g.steps.push_back({4,
@@ -54,6 +69,7 @@ static GameOnboardingGuide makeIRacingGuide() {
         "2. Input (source): choose the virtual cable you installed.\n"
         "3. Verify that 8 input channels are detected (shown in the input label).\n"
         "4. Click 'Apply' to start the spatial engine.",
+        "",
         "",
         false});
 
@@ -65,6 +81,7 @@ static GameOnboardingGuide makeIRacingGuide() {
         "and spotter from the correct directions.\n\n"
         "Use the 'A/B Bypass' button in the app to compare the spatial "
         "rendering against the raw stereo signal.",
+        "",
         "",
         false});
 
@@ -87,6 +104,7 @@ static GameOnboardingGuide makeACCGuide() {
         "After installation, verify the device appears in your OS sound settings "
         "as a recording/input device with at least 8 channels.",
         "https://vb-audio.com/Cable/",
+        kVirtualCableInstallCmd,
         true});
 
     g.steps.push_back({2,
@@ -98,6 +116,7 @@ static GameOnboardingGuide makeACCGuide() {
         "3. Increase 'Master Volume' and individual channels to taste.\n"
         "4. Click Apply and restart ACC.",
         "",
+        "",
         true});
 
     g.steps.push_back({3,
@@ -107,6 +126,7 @@ static GameOnboardingGuide makeACCGuide() {
         "TrackIR; the app's opentrack UDP integration is the recommended "
         "path for non-TrackIR hardware.",
         "https://github.com/opentrack/opentrack/releases",
+        kOpenTrackInstallCmd,
         false});
 
     g.steps.push_back({4,
@@ -117,6 +137,7 @@ static GameOnboardingGuide makeACCGuide() {
         "3. Select the 'ACC' preset for tuned elevation and width parameters.\n"
         "4. Click 'Apply'.",
         "",
+        "",
         false});
 
     g.steps.push_back({5,
@@ -126,6 +147,7 @@ static GameOnboardingGuide makeACCGuide() {
         "to the sides, and crowd filling the full hemisphere.\n\n"
         "Tip: toggle the 'Rear elevation' preset parameter if the rear "
         "sound stage feels too high or too low.",
+        "",
         "",
         false});
 

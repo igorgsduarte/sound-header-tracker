@@ -63,6 +63,7 @@ public:
     [[nodiscard]] PipelineStatus pipelineStatus() const override;
 
     [[nodiscard]] std::vector<AudioDeviceInfo> listDevices() const override;
+    void openTerminalWithCommand(const std::string& command) override;
 
     // ── Lifecycle helpers used by the bootstrap / UI shell ───────────────────
 
