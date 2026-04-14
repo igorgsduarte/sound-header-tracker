@@ -4,7 +4,7 @@
 #include <string>
 #include <vector>
 
-namespace usa {
+namespace sht {
 
 enum class ContractRequirement {
     Required,
@@ -25,4 +25,4 @@ struct RuntimeContractItem {
 [[nodiscard]] const std::vector<RuntimeContractItem>& runtimeContract();
 void printRuntimeContract(FILE* stream = stdout);
 
-} // namespace usa
+} // namespace sht

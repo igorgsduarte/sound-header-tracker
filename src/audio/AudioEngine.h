@@ -12,7 +12,7 @@
 #include <cstddef>
 #include <cstdint>
 
-namespace usa {
+namespace sht {
 
 // Selects the audio processing path used by AudioEngine.
 enum class AudioEngineMode {
@@ -111,4 +111,4 @@ private:
     AudioEngineMode     engineMode_{AudioEngineMode::Surround71Binaural};
 };
 
-} // namespace usa
+} // namespace sht

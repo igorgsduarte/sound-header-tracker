@@ -2,7 +2,7 @@
 #include <cstring>
 #include <cstdio>
 
-namespace usa {
+namespace sht {
 
 AudioEngine::~AudioEngine() {
     stop();
@@ -204,4 +204,4 @@ int AudioEngine::onAudio(const float* input, float* output, unsigned long frames
     return paContinue;
 }
 
-} // namespace usa
+} // namespace sht

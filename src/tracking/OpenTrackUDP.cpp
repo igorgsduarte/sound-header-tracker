@@ -19,7 +19,7 @@ using socklen_t = int;
 #  include <fcntl.h>
 #endif
 
-namespace usa {
+namespace sht {
 
 namespace {
 
@@ -41,7 +41,7 @@ bool resolveBindHost(const std::string& host, sockaddr_in& addr) {
 }
 
 #ifdef _WIN32
-void closeSocket(uintptr_t s) { if (s != OpenTrackUDP::kInvalidSocket) ::closesocket(static_cast<SOCKET>(s)); }
+void closeSocket(uintptr_t s) { if (s != static_cast<uintptr_t>(INVALID_SOCKET)) ::closesocket(static_cast<SOCKET>(s)); }
 #else
 void closeSocket(int s) { if (s >= 0) ::close(s); }
 #endif
@@ -198,4 +198,4 @@ void OpenTrackUDP::listenerLoop() {
     }
 }
 
-} // namespace usa
+} // namespace sht

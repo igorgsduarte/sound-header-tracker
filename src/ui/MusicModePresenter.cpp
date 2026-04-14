@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <string>
 
-namespace usa {
+namespace sht {
 
 MusicModePresenter::MusicModePresenter(const AppConfig&    config,
                                         const DeviceManager& deviceManager,
@@ -37,11 +37,11 @@ void MusicModePresenter::buildRoutingDeviceLists() {
     }
 
     // Preserve or default the selected output index.
-    const int cfgOut = config_.engine.outputDeviceIndex;
+    const int cfgOut = config_.engine.outputDevice;
     routing_.selectedOutputIndex = cfgOut;
 
     // Preserve or default the selected input index.
-    const int cfgIn = config_.engine.inputDeviceIndex;
+    const int cfgIn = config_.engine.inputDevice;
     routing_.selectedInputIndex = cfgIn;
 }
 
@@ -97,9 +97,8 @@ ValidationReport MusicModePresenter::validateRouting() const {
 void MusicModePresenter::refreshControls() {
     // Show only Music-mode presets.
     controls_.presets.clear();
-    for (const auto& p : PresetCatalog::all()) {
-        if (p.mode == OperatingMode::Music)
-            controls_.presets.push_back(p);
+    for (const auto& p : PresetCatalog::forMode(OperatingMode::Music)) {
+        controls_.presets.push_back(p);
     }
 
     // Sync bypass from pipeline if live.
@@ -147,4 +146,4 @@ void MusicModePresenter::setTrackingEnabled(bool enabled) {
     notifyControls();
 }
 
-} // namespace usa
+} // namespace sht

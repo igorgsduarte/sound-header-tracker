@@ -9,7 +9,7 @@
 #include <string>
 #include <vector>
 
-namespace usa {
+namespace sht {
 
 // Snapshot of the running pipeline for display in the GUI.
 struct PipelineStatus {
@@ -51,4 +51,4 @@ public:
     virtual void openTerminalWithCommand(const std::string& command) = 0;
 };
 
-} // namespace usa
+} // namespace sht

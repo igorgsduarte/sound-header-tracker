@@ -5,7 +5,7 @@
 #include <array>
 #include <cstddef>
 
-namespace usa {
+namespace sht {
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Binaural decoder: B-format ambisonics → stereo headphone output.
@@ -59,4 +59,4 @@ private:
     void prepareConvolutions(const HRTFLoader& loader);
 };
 
-} // namespace usa
+} // namespace sht

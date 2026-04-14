@@ -9,7 +9,7 @@
 #include <string>
 #include <vector>
 
-namespace usa {
+namespace sht {
 
 // ─────────────────────────────────────────────────────────────────────────────
 // A single device entry in the picker list, enriched for display.
@@ -96,4 +96,4 @@ private:
     void notify() { if (onChange_) onChange_(vm_); }
 };
 
-} // namespace usa
+} // namespace sht

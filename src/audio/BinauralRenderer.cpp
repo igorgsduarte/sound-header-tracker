@@ -3,7 +3,7 @@
 #include <cstring>
 #include <numbers>
 
-namespace usa {
+namespace sht {
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Virtual speaker layout (8-point cube)
@@ -103,4 +103,4 @@ void BinauralRenderer::process(const float bformat[kAmbiChannels][kMaxBlockSize]
     }
 }
 
-} // namespace usa
+} // namespace sht

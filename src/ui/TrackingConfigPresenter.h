@@ -6,7 +6,7 @@
 #include <functional>
 #include <string>
 
-namespace usa {
+namespace sht {
 
 // ─────────────────────────────────────────────────────────────────────────────
 // TrackingConfigPresenter (F4-G3)
@@ -80,4 +80,4 @@ private:
     void updateDirty();
 };
 
-} // namespace usa
+} // namespace sht

@@ -6,7 +6,7 @@
 #include <filesystem>
 #include <string>
 
-namespace usa {
+namespace sht {
 
 // ─────────────────────────────────────────────────────────────────────────────
 // GameModeReadiness (F4-G1)
@@ -41,4 +41,4 @@ struct GameModeReadiness {
 [[nodiscard]] GameModeReadiness checkGameModeReadiness(const AppConfig&     config,
                                                         const DeviceManager& deviceManager);
 
-} // namespace usa
+} // namespace sht

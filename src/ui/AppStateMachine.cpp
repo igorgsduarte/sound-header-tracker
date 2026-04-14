@@ -2,7 +2,7 @@
 
 #include <cstdio>
 
-namespace usa {
+namespace sht {
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Transition table
@@ -83,4 +83,4 @@ void AppStateMachine::transition(AppState next, AppEvent event) {
     }
 }
 
-} // namespace usa
+} // namespace sht

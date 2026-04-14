@@ -5,7 +5,7 @@
 #include <filesystem>
 #include <string>
 
-namespace usa {
+namespace sht {
 
 GameModeReadiness checkGameModeReadiness(const AppConfig&     config,
                                           const DeviceManager& deviceManager) {
@@ -100,4 +100,4 @@ GameModeReadiness checkGameModeReadiness(const AppConfig&     config,
     return r;
 }
 
-} // namespace usa
+} // namespace sht

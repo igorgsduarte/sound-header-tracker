@@ -2,7 +2,7 @@
 #include "util/Orientation.h"
 #include <chrono>
 
-namespace usa {
+namespace sht {
 
 // Estimates angular velocity and predicts future orientation to compensate
 // for audio pipeline latency.
@@ -30,4 +30,4 @@ private:
     bool        hasPrev_{false};
 };
 
-} // namespace usa
+} // namespace sht

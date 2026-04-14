@@ -1,6 +1,6 @@
 #include "app/RuntimeContract.h"
 
-namespace usa {
+namespace sht {
 
 namespace {
 
@@ -140,4 +140,4 @@ void printRuntimeContract(FILE* stream) {
     }
 }
 
-} // namespace usa
+} // namespace sht

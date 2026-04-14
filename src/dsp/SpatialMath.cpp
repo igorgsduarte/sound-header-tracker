@@ -2,7 +2,7 @@
 #include <cmath>
 #include <numbers>
 
-namespace usa {
+namespace sht {
 
 Eigen::Matrix3f rotationMatrix(float yaw, float pitch, float roll) noexcept {
     // ZYX Euler convention: Rz(yaw) * Ry(pitch) * Rx(roll)
@@ -65,4 +65,4 @@ Eigen::Matrix4f ambisonicsRotationMatrix(const Orientation& o) noexcept {
     return M;
 }
 
-} // namespace usa
+} // namespace sht

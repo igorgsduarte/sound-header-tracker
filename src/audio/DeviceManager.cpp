@@ -6,7 +6,7 @@
 #include <cstring>
 #include <utility>
 
-namespace usa {
+namespace sht {
 
 bool DeviceManager::refresh() {
     devices_.clear();
@@ -208,4 +208,4 @@ DeviceValidationReport DeviceManager::validateSelection(const AudioStreamRequest
     return report;
 }
 
-} // namespace usa
+} // namespace sht

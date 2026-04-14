@@ -6,7 +6,7 @@
 #include "tracking/OpenTrackUDP.h"
 #include "tracking/MotionPredictor.h"
 
-namespace usa {
+namespace sht {
 
 // GameModePipeline: 7.1 surround → B-format Ambisonics → binaural stereo.
 // Requires an active head tracker and an 8-channel input device.
@@ -33,4 +33,4 @@ private:
     bool            prepared_ = false;
 };
 
-} // namespace usa
+} // namespace sht

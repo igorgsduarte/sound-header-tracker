@@ -1,6 +1,6 @@
 #include "app/PresetCatalog.h"
 
-namespace usa {
+namespace sht {
 
 namespace {
 
@@ -148,4 +148,4 @@ const Preset* PresetCatalog::findById(const std::string& id) {
     return nullptr;
 }
 
-} // namespace usa
+} // namespace sht

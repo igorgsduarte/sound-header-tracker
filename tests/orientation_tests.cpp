@@ -24,7 +24,7 @@
 #include "audio/Ambisonics.h"
 #include "audio/BinauralRenderer.h"
 
-using namespace usa;
+using namespace sht;
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Helpers

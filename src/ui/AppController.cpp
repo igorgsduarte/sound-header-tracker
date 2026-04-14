@@ -13,7 +13,7 @@
 
 using json = nlohmann::json;
 
-namespace usa {
+namespace sht {
 
 AppController::AppController(AppStateMachine& stateMachine,
                              AppConfig        config,
@@ -291,4 +291,4 @@ bool AppController::persistConfig() const {
     return file.good();
 }
 
-} // namespace usa
+} // namespace sht

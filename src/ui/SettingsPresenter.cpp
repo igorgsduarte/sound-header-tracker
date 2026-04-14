@@ -4,7 +4,7 @@
 
 #include <filesystem>
 
-namespace usa {
+namespace sht {
 
 SettingsPresenter::SettingsPresenter(const AppConfig&     config,
                                      const DeviceManager& deviceManager)
@@ -203,4 +203,4 @@ void SettingsPresenter::discard() {
     notify();
 }
 
-} // namespace usa
+} // namespace sht

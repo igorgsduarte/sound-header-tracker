@@ -6,7 +6,7 @@
 #include <string>
 #include <vector>
 
-namespace usa {
+namespace sht {
 
 class AppConfig;
 
@@ -27,4 +27,4 @@ public:
     [[nodiscard]] ValidationReport validate(const AppProfile& profile) const;
 };
 
-} // namespace usa
+} // namespace sht

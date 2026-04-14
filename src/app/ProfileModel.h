@@ -3,7 +3,7 @@
 #include "app/OperatingMode.h"
 #include <string>
 
-namespace usa {
+namespace sht {
 
 struct AudioRoutingProfile {
     int         inputDevice    = -1;    // -1 = default
@@ -33,4 +33,4 @@ struct AppProfile {
     std::string         activePresetId;
 };
 
-} // namespace usa
+} // namespace sht

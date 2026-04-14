@@ -4,7 +4,7 @@
 #include "app/ProfileModel.h"
 #include "audio/DeviceManager.h"
 
-namespace usa {
+namespace sht {
 
 // Base interface for all audio processing pipelines.
 // Each pipeline owns its engine objects and manages their full lifecycle.
@@ -25,4 +25,4 @@ public:
     [[nodiscard]] virtual PipelineStatus status()   const          = 0;
 };
 
-} // namespace usa
+} // namespace sht

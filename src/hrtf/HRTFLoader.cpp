@@ -7,7 +7,7 @@
 #include <sstream>
 #include <numbers>
 
-namespace usa {
+namespace sht {
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Synthetic HRTF dataset
@@ -180,4 +180,4 @@ void HRTFLoader::getInterpolated(float azimuthDeg, float elevationDeg,
     }
 }
 
-} // namespace usa
+} // namespace sht

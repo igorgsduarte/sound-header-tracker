@@ -3,7 +3,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace usa {
+namespace sht {
 
 struct AudioDeviceInfo {
     int         index;
@@ -71,4 +71,4 @@ private:
     int outputIndex_ = -1;
 };
 
-} // namespace usa
+} // namespace sht

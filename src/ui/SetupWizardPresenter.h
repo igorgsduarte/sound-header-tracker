@@ -11,7 +11,7 @@
 #include <string>
 #include <vector>
 
-namespace usa {
+namespace sht {
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Individual step identifiers for the guided setup wizard.
@@ -140,4 +140,4 @@ private:
     void notify() { if (onChange_) onChange_(vm_); }
 };
 
-} // namespace usa
+} // namespace sht

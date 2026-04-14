@@ -4,7 +4,7 @@
 #include <cstddef>
 #include <optional>
 
-namespace usa {
+namespace sht {
 
 // Single-producer, single-consumer lock-free ring queue.
 // Safe for one writer thread and one reader thread.
@@ -69,4 +69,4 @@ private:
     std::array<T, Capacity>              buffer_{};
 };
 
-} // namespace usa
+} // namespace sht

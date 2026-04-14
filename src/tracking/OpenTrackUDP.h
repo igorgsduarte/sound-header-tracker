@@ -4,7 +4,7 @@
 #include <thread>
 #include "util/Orientation.h"
 
-namespace usa {
+namespace sht {
 
 // Receives OpenTrack orientation packets over UDP and exposes the latest
 // orientation through a lock-free atomic variable.
@@ -24,6 +24,15 @@ public:
 
     [[nodiscard]] bool isRunning() const noexcept { return running_.load(std::memory_order_acquire); }
 
+public:
+#ifdef _WIN32
+    using SocketType = uintptr_t; // SOCKET
+    static constexpr uintptr_t kInvalidSocket = ~uintptr_t{0};
+#else
+    using SocketType = int;
+    static constexpr int kInvalidSocket = -1;
+#endif
+
 private:
     void listenerLoop();
 
@@ -41,17 +50,9 @@ private:
     };
     AtomicOrientation orientationState_;
 
-#ifdef _WIN32
-    using SocketType = uintptr_t; // SOCKET
-    static constexpr uintptr_t kInvalidSocket = ~uintptr_t{0};
-#else
-    using SocketType = int;
-    static constexpr int kInvalidSocket = -1;
-#endif
-
     SocketType sock_{kInvalidSocket};
     std::string host_{"127.0.0.1"};
     uint16_t   port_{4242};
 };
 
-} // namespace usa
+} // namespace sht

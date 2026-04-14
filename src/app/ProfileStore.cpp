@@ -2,7 +2,7 @@
 #include "app/Config.h"
 #include "app/ModeCapabilities.h"
 
-namespace usa {
+namespace sht {
 
 std::vector<AppProfile> ProfileStore::loadAll(const AppConfig& config) const {
     std::vector<AppProfile> out;
@@ -93,4 +93,4 @@ ValidationReport ProfileStore::validate(const AppProfile& profile) const {
     return report;
 }
 
-} // namespace usa
+} // namespace sht

@@ -3,7 +3,7 @@
 #include <cstdio>
 #include <filesystem>
 
-namespace usa {
+namespace sht {
 
 MusicModePipeline::~MusicModePipeline() {
     stop();
@@ -116,4 +116,4 @@ PipelineStatus MusicModePipeline::status() const {
     return s;
 }
 
-} // namespace usa
+} // namespace sht

@@ -9,7 +9,7 @@
 #include <string>
 #include <vector>
 
-namespace usa {
+namespace sht {
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Settings contexts — each maps to a distinct UI panel.
@@ -152,4 +152,4 @@ private:
     void notify()       { if (onChange_) onChange_(vm_); }
 };
 
-} // namespace usa
+} // namespace sht

@@ -2,7 +2,7 @@
 #include <vector>
 #include <cstddef>
 
-namespace usa {
+namespace sht {
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Overlap-add partitioned FFT convolution.
@@ -47,4 +47,4 @@ private:
     std::vector<float> overlap_;
 };
 
-} // namespace usa
+} // namespace sht

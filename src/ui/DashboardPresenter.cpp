@@ -3,7 +3,7 @@
 #include "app/ModeCapabilities.h"
 #include "app/PresetCatalog.h"
 
-namespace usa {
+namespace sht {
 
 DashboardPresenter::DashboardPresenter(AppStateMachine&     stateMachine,
                                        IAppServices&        services,
@@ -95,4 +95,4 @@ void DashboardPresenter::requestRevalidation() {
     notify();
 }
 
-} // namespace usa
+} // namespace sht

@@ -236,13 +236,13 @@ Legacy flat configs are accepted and migrated in memory on load.
 
 ```bash
 # Normal startup
-./build/ultra_spatial_audio config/config.json
+./build/sht config/config.json
 
 # Validate config without opening the audio stream
-./build/ultra_spatial_audio --validate-only config/config.json
+./build/sht --validate-only config/config.json
 
 # Print the runtime contract
-./build/ultra_spatial_audio --describe-runtime
+./build/sht --describe-runtime
 ```
 
 On startup the engine will:

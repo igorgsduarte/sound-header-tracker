@@ -5,7 +5,7 @@
 
 #include <sstream>
 
-namespace usa {
+namespace sht {
 
 SessionPreflightPresenter::SessionPreflightPresenter(const AppConfig&    config,
                                                       const DeviceManager& deviceManager,
@@ -164,4 +164,4 @@ PreflightCheckItem SessionPreflightPresenter::checkFromReadiness(
     return item;
 }
 
-} // namespace usa
+} // namespace sht

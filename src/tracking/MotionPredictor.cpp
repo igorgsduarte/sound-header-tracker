@@ -2,7 +2,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace usa {
+namespace sht {
 
 MotionPredictor::MotionPredictor(double predictionHorizonMs)
     : horizonSec_(predictionHorizonMs / 1000.0) {}
@@ -37,4 +37,4 @@ Orientation MotionPredictor::update(const Orientation& measured) {
     return measured + (velocity_ * h);
 }
 
-} // namespace usa
+} // namespace sht

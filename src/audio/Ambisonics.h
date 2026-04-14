@@ -3,7 +3,7 @@
 #include <cstddef>
 #include "util/Orientation.h"
 
-namespace usa {
+namespace sht {
 
 // Maximum supported block size (pre-allocated).
 inline constexpr std::size_t kMaxBlockSize   = 512;
@@ -53,4 +53,4 @@ private:
     void computeEncodingGains();
 };
 
-} // namespace usa
+} // namespace sht

@@ -2,7 +2,7 @@
 
 #include <string_view>
 
-namespace usa {
+namespace sht {
 
 enum class OperatingMode {
     Games,
@@ -22,4 +22,4 @@ inline constexpr const char* toString(OperatingMode mode) noexcept {
     return OperatingMode::Games;
 }
 
-} // namespace usa
+} // namespace sht

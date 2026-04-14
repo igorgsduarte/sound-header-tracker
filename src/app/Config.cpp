@@ -6,7 +6,7 @@
 
 using json = nlohmann::json;
 
-namespace usa {
+namespace sht {
 
 namespace {
 
@@ -253,4 +253,4 @@ ConfigLoadResult loadAppConfig(const std::string& path) {
     return result;
 }
 
-} // namespace usa
+} // namespace sht

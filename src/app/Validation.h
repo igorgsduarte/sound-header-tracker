@@ -4,7 +4,7 @@
 #include <string>
 #include <vector>
 
-namespace usa {
+namespace sht {
 
 enum class ValidationSeverity {
     Info,
@@ -89,4 +89,4 @@ inline void printValidationReport(const ValidationReport& report, FILE* stream =
     }
 }
 
-} // namespace usa
+} // namespace sht

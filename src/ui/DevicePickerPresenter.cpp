@@ -5,7 +5,7 @@
 #include <algorithm>
 #include <sstream>
 
-namespace usa {
+namespace sht {
 
 DevicePickerPresenter::DevicePickerPresenter(const DeviceManager& deviceManager,
                                              OperatingMode        mode,
@@ -150,4 +150,4 @@ bool DevicePickerPresenter::applySelection() {
     return true;
 }
 
-} // namespace usa
+} // namespace sht

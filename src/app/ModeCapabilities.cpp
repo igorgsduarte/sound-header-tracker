@@ -1,6 +1,6 @@
 #include "app/ModeCapabilities.h"
 
-namespace usa {
+namespace sht {
 
 ModeRequirements requirementsFor(OperatingMode mode) noexcept {
     switch (mode) {
@@ -44,4 +44,4 @@ ModeRequirements requirementsFor(OperatingMode mode) noexcept {
     return {};
 }
 
-} // namespace usa
+} // namespace sht

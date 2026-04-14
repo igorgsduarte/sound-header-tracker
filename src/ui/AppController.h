@@ -18,7 +18,7 @@
 #include <string>
 #include <vector>
 
-namespace usa {
+namespace sht {
 
 // ─────────────────────────────────────────────────────────────────────────────
 // AppController
@@ -119,4 +119,4 @@ private:
     void installSafeProfile();
 };
 
-} // namespace usa
+} // namespace sht

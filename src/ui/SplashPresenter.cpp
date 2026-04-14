@@ -1,6 +1,6 @@
 #include "ui/SplashPresenter.h"
 
-namespace usa {
+namespace sht {
 
 SplashPresenter::SplashPresenter(AppStateMachine&     stateMachine,
                                  const AppConfig&     config,
@@ -104,4 +104,4 @@ void SplashPresenter::applyReport(const ValidationReport& report, OperatingMode 
     }
 }
 
-} // namespace usa
+} // namespace sht

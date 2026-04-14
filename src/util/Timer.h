@@ -3,7 +3,7 @@
 #include <cstdint>
 #include <functional>
 
-namespace usa {
+namespace sht {
 
 // High-resolution timer utility for measuring latency and DSP performance.
 class Timer {
@@ -46,4 +46,4 @@ private:
     std::function<void(double)> cb_;
 };
 
-} // namespace usa
+} // namespace sht

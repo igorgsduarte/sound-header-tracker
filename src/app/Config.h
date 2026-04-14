@@ -5,7 +5,7 @@
 #include <string>
 #include <vector>
 
-namespace usa {
+namespace sht {
 
 inline constexpr int kCurrentConfigSchemaVersion = 2;
 
@@ -52,4 +52,4 @@ struct ConfigLoadResult {
 [[nodiscard]] AppConfig makeDefaultConfig();
 [[nodiscard]] ConfigLoadResult loadAppConfig(const std::string& path);
 
-} // namespace usa
+} // namespace sht

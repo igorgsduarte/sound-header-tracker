@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(UltraSpatialAudio VERSION 1.0.0 LANGUAGES CXX)
+project(SHT VERSION 1.0.0 LANGUAGES CXX)
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Global settings
@@ -24,7 +24,8 @@ endif()
 # ─────────────────────────────────────────────────────────────────────────────
 
 # Eigen (header-only)
-find_package(Eigen3 3.3 REQUIRED NO_MODULE)
+# Accept any Eigen3 version provided by the system/vcpkg (vcpkg installed Eigen 5+)
+find_package(Eigen3 REQUIRED NO_MODULE)
 
 # PortAudio
 find_package(PkgConfig QUIET)
@@ -73,7 +74,7 @@ endif()
 find_package(PkgConfig QUIET)
 find_library(FFTW3_LIBRARY NAMES fftw3f fftw3)
 if(FFTW3_LIBRARY)
-    add_compile_definitions(USA_HAS_FFTW)
+    add_compile_definitions(SHT_HAS_FFTW)
     message(STATUS "FFTW3 found: ${FFTW3_LIBRARY}")
 else()
     message(STATUS "FFTW3 not found — using time-domain convolution fallback")
@@ -82,7 +83,7 @@ endif()
 # ─────────────────────────────────────────────────────────────────────────────
 # Source files
 # ─────────────────────────────────────────────────────────────────────────────
-set(USA_SOURCES
+set(SHT_SOURCES
     src/app/Config.cpp
     src/app/DependencyValidator.cpp
     src/app/ModeCapabilities.cpp
@@ -123,15 +124,15 @@ set(USA_SOURCES
 # ─────────────────────────────────────────────────────────────────────────────
 # Static library (shared between main exe and tests)
 # ─────────────────────────────────────────────────────────────────────────────
-add_library(usa_lib STATIC ${USA_SOURCES})
+add_library(sht_lib STATIC ${SHT_SOURCES})
 
-target_include_directories(usa_lib
+target_include_directories(sht_lib
     PUBLIC
         ${CMAKE_CURRENT_SOURCE_DIR}/src
         ${PORTAUDIO_INCLUDE_DIRS}
 )
 
-target_link_libraries(usa_lib
+target_link_libraries(sht_lib
     PUBLIC
         Eigen3::Eigen
         nlohmann_json::nlohmann_json
@@ -140,37 +141,38 @@ target_link_libraries(usa_lib
 )
 
 if(FFTW3_LIBRARY)
-    target_link_libraries(usa_lib PRIVATE ${FFTW3_LIBRARY})
+    target_link_libraries(sht_lib PRIVATE ${FFTW3_LIBRARY})
 endif()
 
 # Platform sockets
 if(WIN32)
-    target_link_libraries(usa_lib PUBLIC ws2_32)
+    target_link_libraries(sht_lib PUBLIC ws2_32)
 endif()
 
 # Compiler warnings
-target_compile_options(usa_lib PRIVATE
+target_compile_options(sht_lib PRIVATE
     $<$<CXX_COMPILER_ID:GNU,Clang,AppleClang>:
         -Wall -Wextra -Wpedantic -Wshadow
         -march=native -O3 -fno-strict-aliasing
     >
     $<$<CXX_COMPILER_ID:MSVC>:
-        /W4 /O2 /arch:AVX2
+        /W4 /arch:AVX2
     >
+    $<$<AND:$<CXX_COMPILER_ID:MSVC>,$<CONFIG:Release>>:/O2>
 )
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Main executable
 # ─────────────────────────────────────────────────────────────────────────────
-add_executable(ultra_spatial_audio src/main.cpp)
+add_executable(sht src/main.cpp)
 
-target_link_libraries(ultra_spatial_audio
+target_link_libraries(sht
     PRIVATE
-        usa_lib
+        sht_lib
         ${PORTAUDIO_LIBRARIES}
 )
 
-target_compile_options(ultra_spatial_audio PRIVATE
+target_compile_options(sht PRIVATE
     $<$<CXX_COMPILER_ID:GNU,Clang,AppleClang>:-Wall -Wextra>
     $<$<CXX_COMPILER_ID:MSVC>:/W4>
 )
@@ -184,7 +186,7 @@ add_executable(orientation_tests tests/orientation_tests.cpp)
 
 target_link_libraries(orientation_tests
     PRIVATE
-        usa_lib
+        sht_lib
 )
 
 add_test(NAME orientation_tests COMMAND orientation_tests)

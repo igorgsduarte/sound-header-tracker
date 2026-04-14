@@ -7,7 +7,7 @@
 #include <filesystem>
 #include <utility>
 
-namespace usa {
+namespace sht {
 
 namespace {
 
@@ -240,4 +240,4 @@ ValidationReport DependencyValidator::validateStartup(const AppConfig& config,
     return report;
 }
 
-} // namespace usa
+} // namespace sht

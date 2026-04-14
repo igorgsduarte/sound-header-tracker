@@ -7,7 +7,7 @@
 #include "tracking/MotionPredictor.h"
 #include <memory>
 
-namespace usa {
+namespace sht {
 
 // MusicModePipeline: stereo input → optional binaural rendering → stereo output.
 //
@@ -50,4 +50,4 @@ private:
     bool prepared_ = false;
 };
 
-} // namespace usa
+} // namespace sht

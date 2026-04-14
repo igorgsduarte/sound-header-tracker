@@ -2,7 +2,7 @@
 
 #include <string>
 
-namespace usa {
+namespace sht {
 
 class PortAudioContext {
 public:
@@ -20,4 +20,4 @@ private:
     std::string lastError_;
 };
 
-} // namespace usa
+} // namespace sht

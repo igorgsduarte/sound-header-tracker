@@ -5,7 +5,7 @@
 #include <filesystem>
 #include <string>
 
-namespace usa {
+namespace sht {
 
 namespace {
 
@@ -132,4 +132,4 @@ ValidationReport MusicModeValidator::validate(const AppConfig&     config,
     return report;
 }
 
-} // namespace usa
+} // namespace sht

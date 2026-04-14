@@ -13,7 +13,7 @@
 #include <string>
 #include <vector>
 
-namespace usa {
+namespace sht {
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Device summary shown in the dashboard header.
@@ -106,4 +106,4 @@ private:
     void notify() { if (onChange_) onChange_(vm_); }
 };
 
-} // namespace usa
+} // namespace sht

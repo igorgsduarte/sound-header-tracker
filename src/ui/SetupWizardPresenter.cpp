@@ -5,7 +5,7 @@
 
 #include <filesystem>
 
-namespace usa {
+namespace sht {
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Step definitions
@@ -273,4 +273,4 @@ bool SetupWizardPresenter::validateHrtfPath() const {
     return fs::exists(p) && p.extension() == ".sofa";
 }
 
-} // namespace usa
+} // namespace sht

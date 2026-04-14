@@ -3,7 +3,7 @@
 #include <string>
 #include <cstddef>
 
-namespace usa {
+namespace sht {
 
 // A single HRTF measurement at one (azimuth, elevation) position.
 struct HRTFEntry {
@@ -54,4 +54,4 @@ private:
     std::size_t            irLength_{128};
 };
 
-} // namespace usa
+} // namespace sht

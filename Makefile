@@ -93,15 +93,15 @@ test: build
 
 ## run: Run the application with the default config
 run: build
-	$(BUILD_DIR)/ultra_spatial_audio config/config.json
+	$(BUILD_DIR)/sht config/config.json
 
 ## validate: Validate config without starting the audio engine
 validate: build
-	$(BUILD_DIR)/ultra_spatial_audio --validate-only config/config.json
+	$(BUILD_DIR)/sht --validate-only config/config.json
 
 ## describe: Print the runtime contract
 describe: build
-	$(BUILD_DIR)/ultra_spatial_audio --describe-runtime
+	$(BUILD_DIR)/sht --describe-runtime
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Clean

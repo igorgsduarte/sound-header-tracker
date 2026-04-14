@@ -12,7 +12,7 @@
 #include <string>
 #include <vector>
 
-namespace usa {
+namespace sht {
 
 // ─────────────────────────────────────────────────────────────────────────────
 // View model for Music mode output-first routing (F4-M2).
@@ -116,4 +116,4 @@ private:
     void notifyControls() { if (onControlsCb_) onControlsCb_(controls_); }
 };
 
-} // namespace usa
+} // namespace sht

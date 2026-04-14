@@ -1,7 +1,7 @@
 #pragma once
 #include <numbers>
 
-namespace usa {
+namespace sht {
 
 // Listener orientation represented as Euler angles in degrees.
 struct Orientation {
@@ -32,4 +32,4 @@ struct Orientation {
     bool operator==(const Orientation&) const = default;
 };
 
-} // namespace usa
+} // namespace sht

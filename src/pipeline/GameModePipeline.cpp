@@ -3,7 +3,7 @@
 #include <cstdio>
 #include <filesystem>
 
-namespace usa {
+namespace sht {
 
 GameModePipeline::~GameModePipeline() {
     stop();
@@ -104,4 +104,4 @@ PipelineStatus GameModePipeline::status() const {
     return s;
 }
 
-} // namespace usa
+} // namespace sht

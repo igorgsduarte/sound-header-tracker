@@ -2,7 +2,7 @@
 
 #include <portaudio.h>
 
-namespace usa {
+namespace sht {
 
 PortAudioContext::~PortAudioContext() {
     terminate();
@@ -33,4 +33,4 @@ void PortAudioContext::terminate() {
     initialized_ = false;
 }
 
-} // namespace usa
+} // namespace sht

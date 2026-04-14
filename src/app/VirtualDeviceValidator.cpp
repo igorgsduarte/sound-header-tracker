@@ -4,7 +4,7 @@
 #include <cctype>
 #include <string>
 
-namespace usa {
+namespace sht {
 
 namespace {
 
@@ -124,7 +124,7 @@ ValidationReport VirtualDeviceValidator::validate(const DeviceManager& deviceMan
         }
     }
 
-    if (report.issues().empty()) {
+    if (report.issues.empty()) {
         // All good — add a passing entry so the GUI can show a green tick.
         report.add(makeVdIssue(
             "vd.ok",
@@ -138,4 +138,4 @@ ValidationReport VirtualDeviceValidator::validate(const DeviceManager& deviceMan
     return report;
 }
 
-} // namespace usa
+} // namespace sht

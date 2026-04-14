@@ -4,7 +4,7 @@
 #include <string>
 #include <vector>
 
-namespace usa {
+namespace sht {
 
 // Rendering parameters that differentiate presets within the same mode.
 // All values are normalised to [0.0, 1.0] unless otherwise noted.
@@ -60,4 +60,4 @@ public:
     [[nodiscard]] static const Preset* findById(const std::string& id);
 };
 
-} // namespace usa
+} // namespace sht

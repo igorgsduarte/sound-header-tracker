@@ -11,7 +11,7 @@
 #include <string>
 #include <vector>
 
-namespace usa {
+namespace sht {
 
 // ─────────────────────────────────────────────────────────────────────────────
 // A single check-item displayed in the splash checklist.
@@ -91,4 +91,4 @@ private:
     }
 };
 
-} // namespace usa
+} // namespace sht

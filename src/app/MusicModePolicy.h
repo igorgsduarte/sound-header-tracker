@@ -2,7 +2,7 @@
 
 #include "app/OperatingMode.h"
 
-namespace usa {
+namespace sht {
 
 // ─────────────────────────────────────────────────────────────────────────────
 // MusicModePolicy
@@ -61,4 +61,4 @@ struct MusicModePolicy {
     }
 };
 
-} // namespace usa
+} // namespace sht

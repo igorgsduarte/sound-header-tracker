@@ -2,7 +2,7 @@
 #include <Eigen/Dense>
 #include "util/Orientation.h"
 
-namespace usa {
+namespace sht {
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Spatial math helpers built on Eigen.
@@ -29,4 +29,4 @@ void cartesianToSpherical(const Eigen::Vector3f& v,
 // channels in that order.
 Eigen::Matrix4f ambisonicsRotationMatrix(const Orientation& o) noexcept;
 
-} // namespace usa
+} // namespace sht

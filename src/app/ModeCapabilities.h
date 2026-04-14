@@ -3,7 +3,7 @@
 #include "app/OperatingMode.h"
 #include <string>
 
-namespace usa {
+namespace sht {
 
 struct ModeRequirements {
     OperatingMode mode;
@@ -34,4 +34,4 @@ struct ModeRequirements {
 
 [[nodiscard]] ModeRequirements requirementsFor(OperatingMode mode) noexcept;
 
-} // namespace usa
+} // namespace sht

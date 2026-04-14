@@ -3,7 +3,7 @@
 #include <functional>
 #include <string>
 
-namespace usa {
+namespace sht {
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Application states — ordered by the startup sequence.
@@ -86,4 +86,4 @@ private:
     void transition(AppState next, AppEvent event);
 };
 
-} // namespace usa
+} // namespace sht

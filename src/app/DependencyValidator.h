@@ -6,7 +6,7 @@
 
 #include "audio/DeviceManager.h"
 
-namespace usa {
+namespace sht {
 
 class DependencyValidator {
 public:
@@ -18,4 +18,4 @@ public:
                                                    OperatingMode mode) const;
 };
 
-} // namespace usa
+} // namespace sht

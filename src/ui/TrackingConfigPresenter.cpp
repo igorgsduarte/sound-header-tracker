@@ -3,7 +3,7 @@
 #include <sstream>
 #include <string>
 
-namespace usa {
+namespace sht {
 
 TrackingConfigPresenter::TrackingConfigPresenter(const AppConfig& config,
                                                    IAppServices&    services)
@@ -17,7 +17,7 @@ void TrackingConfigPresenter::refresh() {
     // Derive `enabled` from the active profile's trackingEnabled flag.
     bool trackingEnabled = false;
     if (auto p = services_.activeProfile(); p.has_value())
-        trackingEnabled = p->trackingEnabled;
+        trackingEnabled = p->tracker.enabled;
 
     vm_.enabled             = trackingEnabled;
     vm_.host                = e.trackerHost;
@@ -121,4 +121,4 @@ void TrackingConfigPresenter::updateDirty() {
                    vm_.sensitivityScale    != saved_.sensitivityScale);
 }
 
-} // namespace usa
+} // namespace sht

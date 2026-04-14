@@ -3,7 +3,7 @@
 #include <string>
 #include <vector>
 
-namespace usa {
+namespace sht {
 
 // ─────────────────────────────────────────────────────────────────────────────
 // GameOnboarding (F4-G2)
@@ -46,4 +46,4 @@ public:
     [[nodiscard]] static const GameOnboardingGuide* find(const std::string& gameId);
 };
 
-} // namespace usa
+} // namespace sht

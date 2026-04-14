@@ -5,7 +5,7 @@
 #include <cstring>
 #include <numbers>
 
-namespace usa {
+namespace sht {
 
 // Speaker positions are defined in Ambisonics.h (kSpeakers).
 // Azimuth convention: 0=front, +90=left, -90=right.
@@ -64,4 +64,4 @@ void Ambisonics::process(const float* input, std::size_t numSamples,
     }
 }
 
-} // namespace usa
+} // namespace sht

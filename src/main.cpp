@@ -74,26 +74,26 @@ int main(int argc, char* argv[]) {
 
     const CliOptions options = parseArgs(argc, argv);
     if (options.describeRuntime) {
-        usa::printRuntimeContract(stdout);
+        sht::printRuntimeContract(stdout);
         return 0;
     }
 
-    const usa::ConfigLoadResult configResult = usa::loadAppConfig(options.configPath);
-    usa::ValidationReport validation = configResult.report;
+    const sht::ConfigLoadResult configResult = sht::loadAppConfig(options.configPath);
+    sht::ValidationReport validation = configResult.report;
 
     if (validation.hasBlockingIssues()) {
-        usa::printValidationReport(validation);
+        sht::printValidationReport(validation);
         return 1;
     }
 
-    usa::PortAudioContext portAudio;
+    sht::PortAudioContext portAudio;
     if (!portAudio.initialize()) {
         std::fprintf(stderr, "[main] PortAudio initialization failed: %s\n",
                      portAudio.lastError().c_str());
         return 1;
     }
 
-    usa::DeviceManager devMgr;
+    sht::DeviceManager devMgr;
     if (!devMgr.refresh()) {
         return 1;
     }
@@ -102,23 +102,23 @@ int main(int argc, char* argv[]) {
     devMgr.selectOutput(configResult.config.engine.outputDevice);
 
     // Resolve the active profile.
-    usa::ProfileStore profileStore;
+    sht::ProfileStore profileStore;
     const auto activeProfileOpt = profileStore.activeProfile(configResult.config);
     if (!activeProfileOpt.has_value()) {
         std::fprintf(stderr, "[main] No active profile could be resolved\n");
         return 1;
     }
-    const usa::AppProfile& profile = *activeProfileOpt;
-    const usa::OperatingMode mode  = profile.mode;
+    const sht::AppProfile& profile = *activeProfileOpt;
+    const sht::OperatingMode mode  = profile.mode;
 
     // Mode-aware startup validation.
-    const usa::DependencyValidator dependencyValidator;
-    usa::appendValidationReport(
+    const sht::DependencyValidator dependencyValidator;
+    sht::appendValidationReport(
         validation,
         dependencyValidator.validateStartup(configResult.config, devMgr, mode));
 
     if (!validation.issues.empty()) {
-        usa::printValidationReport(validation);
+        sht::printValidationReport(validation);
     }
 
     if (options.validateOnly) {
@@ -138,7 +138,7 @@ int main(int argc, char* argv[]) {
         "       sample_rate=%g  buffer=%d  pred_horizon=%.1f ms\n",
         configResult.config.schemaVersion,
         profile.id.c_str(),
-        usa::toString(mode),
+        sht::toString(mode),
         profile.audio.sampleRate,
         profile.audio.bufferSize,
         profile.tracker.predictionHorizonMs);
@@ -146,11 +146,11 @@ int main(int argc, char* argv[]) {
     devMgr.printDevices();
 
     // Create and prepare the mode-appropriate pipeline.
-    std::unique_ptr<usa::IPipeline> pipeline;
-    if (mode == usa::OperatingMode::Games) {
-        pipeline = std::make_unique<usa::GameModePipeline>();
+    std::unique_ptr<sht::IPipeline> pipeline;
+    if (mode == sht::OperatingMode::Games) {
+        pipeline = std::make_unique<sht::GameModePipeline>();
     } else {
-        pipeline = std::make_unique<usa::MusicModePipeline>();
+        pipeline = std::make_unique<sht::MusicModePipeline>();
     }
 
     if (!pipeline->prepare(profile, devMgr)) {
@@ -171,10 +171,10 @@ int main(int argc, char* argv[]) {
         std::this_thread::sleep_for(std::chrono::milliseconds(100));
 
         if (debugLog) {
-            const usa::PipelineStatus ps = pipeline->status();
+            const sht::PipelineStatus ps = pipeline->status();
             std::fprintf(stderr,
                          "[diag] mode=%s  running=%s  tracker=%s  callback=%.3f ms\n",
-                         usa::toString(mode),
+                         sht::toString(mode),
                          ps.running ? "yes" : "no",
                          ps.trackerActive ? "active" : "off",
                          ps.lastCallbackMs);

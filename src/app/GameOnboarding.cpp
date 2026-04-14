@@ -2,7 +2,7 @@
 
 #include <algorithm>
 
-namespace usa {
+namespace sht {
 
 // Platform-specific install commands surfaced as "Open Terminal" actions.
 #if defined(_WIN32)
@@ -172,4 +172,4 @@ const GameOnboardingGuide* GameOnboardingCatalog::find(const std::string& gameId
     return nullptr;
 }
 
-} // namespace usa
+} // namespace sht

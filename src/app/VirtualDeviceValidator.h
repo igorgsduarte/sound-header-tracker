@@ -7,7 +7,7 @@
 #include <functional>
 #include <string>
 
-namespace usa {
+namespace sht {
 
 // ─────────────────────────────────────────────────────────────────────────────
 // VirtualDeviceValidator (F4-G4)
@@ -33,4 +33,4 @@ private:
     [[nodiscard]] static bool isVirtualByName(const std::string& name) noexcept;
 };
 
-} // namespace usa
+} // namespace sht

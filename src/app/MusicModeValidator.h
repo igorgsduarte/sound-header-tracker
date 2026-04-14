@@ -5,7 +5,7 @@
 #include "app/Validation.h"
 #include "audio/DeviceManager.h"
 
-namespace usa {
+namespace sht {
 
 // ─────────────────────────────────────────────────────────────────────────────
 // MusicModeValidator (F4-M5)
@@ -27,4 +27,4 @@ public:
                                              const DeviceManager& deviceManager) const;
 };
 
-} // namespace usa
+} // namespace sht

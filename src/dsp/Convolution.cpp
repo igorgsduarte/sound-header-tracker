@@ -4,7 +4,7 @@
 #include <cmath>
 #include <cassert>
 
-namespace usa {
+namespace sht {
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Overlap-save time-domain convolution.
@@ -82,4 +82,4 @@ void Convolution::convolveTimeDomain(const float* input, float* output, std::siz
     }
 }
 
-} // namespace usa
+} // namespace sht

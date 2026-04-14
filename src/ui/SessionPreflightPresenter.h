@@ -10,7 +10,7 @@
 #include <string>
 #include <vector>
 
-namespace usa {
+namespace sht {
 
 // ─────────────────────────────────────────────────────────────────────────────
 // SessionPreflightPresenter (F4-G5)
@@ -78,4 +78,4 @@ private:
     void notify() { if (onReadyCb_) onReadyCb_(vm_); }
 };
 
-} // namespace usa
+} // namespace sht
