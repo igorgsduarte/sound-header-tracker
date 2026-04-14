@@ -1,0 +1,168 @@
+cmake_minimum_required(VERSION 3.20)
+project(UltraSpatialAudio VERSION 1.0.0 LANGUAGES CXX)
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Global settings
+# ─────────────────────────────────────────────────────────────────────────────
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+if(NOT CMAKE_BUILD_TYPE)
+    set(CMAKE_BUILD_TYPE Release)
+endif()
+
+# Enable LTO for Release builds
+include(CheckIPOSupported)
+check_ipo_supported(RESULT _ipo_ok OUTPUT _ipo_err)
+if(_ipo_ok AND CMAKE_BUILD_TYPE MATCHES "Release")
+    set(CMAKE_INTERPROCEDURAL_OPTIMIZATION TRUE)
+endif()
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Dependencies
+# ─────────────────────────────────────────────────────────────────────────────
+
+# Eigen (header-only)
+find_package(Eigen3 3.3 REQUIRED NO_MODULE)
+
+# PortAudio
+find_package(PkgConfig QUIET)
+if(PkgConfig_FOUND)
+    pkg_check_modules(PORTAUDIO QUIET portaudio-2.0)
+endif()
+
+if(NOT PORTAUDIO_FOUND)
+    find_path(PORTAUDIO_INCLUDE_DIR portaudio.h)
+    find_library(PORTAUDIO_LIBRARIES NAMES portaudio portaudio_x64)
+    if(PORTAUDIO_INCLUDE_DIR AND PORTAUDIO_LIBRARIES)
+        set(PORTAUDIO_FOUND TRUE)
+        set(PORTAUDIO_INCLUDE_DIRS ${PORTAUDIO_INCLUDE_DIR})
+    endif()
+endif()
+
+if(NOT PORTAUDIO_FOUND)
+    message(FATAL_ERROR "PortAudio not found.  Install portaudio19-dev (apt) or portaudio (brew).")
+endif()
+
+# nlohmann/json (header-only, for config parsing)
+find_package(nlohmann_json 3.2.0 QUIET)
+if(NOT nlohmann_json_FOUND)
+    # Try to find the single-include version
+    find_path(NLOHMANN_JSON_INCLUDE_DIR nlohmann/json.hpp
+        PATHS
+            ${CMAKE_SOURCE_DIR}/extern/nlohmann
+            /usr/include
+            /usr/local/include
+    )
+    if(NLOHMANN_JSON_INCLUDE_DIR)
+        add_library(nlohmann_json INTERFACE)
+        target_include_directories(nlohmann_json INTERFACE ${NLOHMANN_JSON_INCLUDE_DIR})
+        add_library(nlohmann_json::nlohmann_json ALIAS nlohmann_json)
+        set(nlohmann_json_FOUND TRUE)
+    else()
+        message(FATAL_ERROR
+            "nlohmann/json not found.\n"
+            "  Option A: apt install nlohmann-json3-dev\n"
+            "  Option B: place json.hpp in extern/nlohmann/nlohmann/json.hpp\n"
+        )
+    endif()
+endif()
+
+# FFTW3 (optional — improves convolution performance)
+find_package(PkgConfig QUIET)
+find_library(FFTW3_LIBRARY NAMES fftw3f fftw3)
+if(FFTW3_LIBRARY)
+    add_compile_definitions(USA_HAS_FFTW)
+    message(STATUS "FFTW3 found: ${FFTW3_LIBRARY}")
+else()
+    message(STATUS "FFTW3 not found — using time-domain convolution fallback")
+endif()
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Source files
+# ─────────────────────────────────────────────────────────────────────────────
+set(USA_SOURCES
+    src/app/Config.cpp
+    src/app/DependencyValidator.cpp
+    src/app/RuntimeContract.cpp
+    src/audio/AudioEngine.cpp
+    src/audio/Ambisonics.cpp
+    src/audio/BinauralRenderer.cpp
+    src/audio/DeviceManager.cpp
+    src/audio/PortAudioContext.cpp
+    src/dsp/Convolution.cpp
+    src/dsp/SpatialMath.cpp
+    src/hrtf/HRTFLoader.cpp
+    src/tracking/OpenTrackUDP.cpp
+    src/tracking/MotionPredictor.cpp
+)
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Static library (shared between main exe and tests)
+# ─────────────────────────────────────────────────────────────────────────────
+add_library(usa_lib STATIC ${USA_SOURCES})
+
+target_include_directories(usa_lib
+    PUBLIC
+        ${CMAKE_CURRENT_SOURCE_DIR}/src
+        ${PORTAUDIO_INCLUDE_DIRS}
+)
+
+target_link_libraries(usa_lib
+    PUBLIC
+        Eigen3::Eigen
+        nlohmann_json::nlohmann_json
+    PRIVATE
+        ${PORTAUDIO_LIBRARIES}
+)
+
+if(FFTW3_LIBRARY)
+    target_link_libraries(usa_lib PRIVATE ${FFTW3_LIBRARY})
+endif()
+
+# Platform sockets
+if(WIN32)
+    target_link_libraries(usa_lib PUBLIC ws2_32)
+endif()
+
+# Compiler warnings
+target_compile_options(usa_lib PRIVATE
+    $<$<CXX_COMPILER_ID:GNU,Clang,AppleClang>:
+        -Wall -Wextra -Wpedantic -Wshadow
+        -march=native -O3 -fno-strict-aliasing
+    >
+    $<$<CXX_COMPILER_ID:MSVC>:
+        /W4 /O2 /arch:AVX2
+    >
+)
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Main executable
+# ─────────────────────────────────────────────────────────────────────────────
+add_executable(ultra_spatial_audio src/main.cpp)
+
+target_link_libraries(ultra_spatial_audio
+    PRIVATE
+        usa_lib
+        ${PORTAUDIO_LIBRARIES}
+)
+
+target_compile_options(ultra_spatial_audio PRIVATE
+    $<$<CXX_COMPILER_ID:GNU,Clang,AppleClang>:-Wall -Wextra>
+    $<$<CXX_COMPILER_ID:MSVC>:/W4>
+)
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Tests
+# ─────────────────────────────────────────────────────────────────────────────
+enable_testing()
+
+add_executable(orientation_tests tests/orientation_tests.cpp)
+
+target_link_libraries(orientation_tests
+    PRIVATE
+        usa_lib
+)
+
+add_test(NAME orientation_tests COMMAND orientation_tests)
