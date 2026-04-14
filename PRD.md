@@ -2,7 +2,7 @@
 
 ## 1. Visão geral
 
-**Nome observado no código:** `Ultra Spatial Audio`  
+**Nome observado no código:** `SHT`  
 **Nome do repositório:** `sound-header-tracker`  
 **Tipo de produto:** engine nativa em C++ para áudio espacial com rastreamento de cabeça em tempo real  
 **Domínio:** sim racing, com foco em uso em monitores triplos e fones de ouvido

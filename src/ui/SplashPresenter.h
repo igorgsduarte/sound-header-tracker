@@ -33,7 +33,7 @@ struct SplashCheckItem {
 // Immutable snapshot consumed by the GUI to render the splash screen.
 // ─────────────────────────────────────────────────────────────────────────────
 struct SplashViewModel {
-    std::string appName    = "Ultra Spatial Audio";
+    std::string appName    = "SHT";
     std::string appVersion = "1.0.0";
     OperatingMode mode     = OperatingMode::Games;
 

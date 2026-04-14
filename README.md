@@ -1,4 +1,4 @@
-# Ultra Spatial Audio
+# SHT
 
 A high-performance, head-tracked spatial audio engine for sim racing (iRacing) using triple monitors.
 

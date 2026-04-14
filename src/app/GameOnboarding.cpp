@@ -48,7 +48,7 @@ static GameOnboardingGuide makeIRacingGuide() {
         false});
 
     g.steps.push_back({4,
-        "Select devices in Ultra Spatial Audio",
+        "Select devices in SHT",
         "In the app's Device Picker:\n"
         "1. Output (headphones): choose your headphones or headset.\n"
         "2. Input (source): choose the virtual cable you installed.\n"
@@ -110,7 +110,7 @@ static GameOnboardingGuide makeACCGuide() {
         false});
 
     g.steps.push_back({4,
-        "Select devices in Ultra Spatial Audio",
+        "Select devices in SHT",
         "In the app's Device Picker:\n"
         "1. Output: choose your headphones.\n"
         "2. Input: choose the virtual cable.\n"

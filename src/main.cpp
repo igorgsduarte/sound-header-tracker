@@ -163,7 +163,7 @@ int main(int argc, char* argv[]) {
         return 1;
     }
 
-    std::fprintf(stderr, "[main] Ultra Spatial Audio running.  Press Ctrl-C to stop.\n");
+    std::fprintf(stderr, "[main] SHT running.  Press Ctrl-C to stop.\n");
 
     // ── Main loop ─────────────────────────────────────────────────────────
     const bool debugLog = configResult.config.app.debugLogging;

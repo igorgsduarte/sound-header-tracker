@@ -14,7 +14,7 @@ namespace usa {
 static WizardStepViewModel makeWelcomeStep(OperatingMode mode) {
     WizardStepViewModel s;
     s.step  = WizardStep::Welcome;
-    s.title = "Welcome to Ultra Spatial Audio";
+    s.title = "Welcome to SHT";
     s.description =
         mode == OperatingMode::Games
             ? "This wizard will help you configure head tracking, audio routing "
@@ -56,7 +56,7 @@ static WizardStepViewModel makeVirtualDeviceStep() {
     s.title = "Virtual Audio Device";
     s.description =
         "Games mode requires a virtual audio cable so the game's surround output "
-        "is captured by Ultra Spatial Audio before reaching your headphones.";
+        "is captured by SHT before reaching your headphones.";
     s.instructions = {
         "Install a virtual audio cable driver (e.g. VB-Audio Virtual Cable).",
         "Set your game's audio output to the virtual cable device.",
@@ -75,7 +75,7 @@ static WizardStepViewModel makeHeadTrackerStep(const AppConfig& config) {
     s.step  = WizardStep::HeadTracker;
     s.title = "Head Tracker (OpenTrack)";
     s.description =
-        "Ultra Spatial Audio receives head-orientation data from OpenTrack over "
+        "SHT receives head-orientation data from OpenTrack over "
         "UDP.  Configure the same host and port in OpenTrack's output settings.";
     s.instructions = {
         "Open OpenTrack → Output → Select 'UDP over network'.",
@@ -96,7 +96,7 @@ static WizardStepViewModel makeAssetsStep(const AppConfig& config) {
     s.step  = WizardStep::Assets;
     s.title = "HRTF File (Binaural Rendering)";
     s.description =
-        "Ultra Spatial Audio uses a Head-Related Transfer Function (HRTF) to "
+        "SHT uses a Head-Related Transfer Function (HRTF) to "
         "create the spatial audio effect.  Select a SOFA file or use the "
         "built-in default.";
     s.instructions = {
