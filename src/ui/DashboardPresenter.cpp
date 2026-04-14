@@ -1,0 +1,98 @@
+#include "ui/DashboardPresenter.h"
+
+#include "app/ModeCapabilities.h"
+#include "app/PresetCatalog.h"
+
+namespace usa {
+
+DashboardPresenter::DashboardPresenter(AppStateMachine&     stateMachine,
+                                       IAppServices&        services,
+                                       const DeviceManager& deviceManager)
+    : sm_(stateMachine)
+    , services_(services)
+    , deviceMgr_(deviceManager)
+{}
+
+void DashboardPresenter::refresh() {
+    vm_ = DashboardViewModel{};
+
+    const auto profileOpt = services_.activeProfile();
+    if (profileOpt) {
+        vm_.mode              = profileOpt->mode;
+        vm_.activeProfileId   = profileOpt->id;
+        vm_.activeProfileName = profileOpt->name;
+        vm_.activePresetId    = profileOpt->activePresetId;
+        vm_.tracker.host      = profileOpt->tracker.host;
+        vm_.tracker.port      = profileOpt->tracker.port;
+    }
+
+    vm_.availableProfiles = services_.listProfiles();
+    vm_.availablePresets  = services_.presetsForMode(vm_.mode);
+    vm_.pipelineStatus    = services_.pipelineStatus();
+    vm_.tracker.active    = vm_.pipelineStatus.trackerActive;
+    vm_.healthReport      = services_.validateForMode(vm_.mode);
+    vm_.isSafeMode        = sm_.isSafeMode();
+
+    buildDeviceSummary();
+    notify();
+}
+
+void DashboardPresenter::buildDeviceSummary() {
+    const auto& devs = deviceMgr_.devices();
+    const int   in   = deviceMgr_.inputIndex();
+    const int   out  = deviceMgr_.outputIndex();
+
+    auto find = [&](int idx) -> const AudioDeviceInfo* {
+        for (const auto& d : devs)
+            if (d.index == idx) return &d;
+        return nullptr;
+    };
+
+    const ModeRequirements req = requirementsFor(vm_.mode);
+
+    if (const auto* d = find(in)) {
+        vm_.devices.inputName     = d->name;
+        vm_.devices.inputChannels = d->maxInputChannels;
+        vm_.devices.inputValid    = d->maxInputChannels >= req.minInputChannels;
+    } else {
+        vm_.devices.inputName  = "(none selected)";
+        vm_.devices.inputValid = false;
+    }
+
+    if (const auto* d = find(out)) {
+        vm_.devices.outputName     = d->name;
+        vm_.devices.outputChannels = d->maxOutputChannels;
+        vm_.devices.outputValid    = d->maxOutputChannels >= req.minOutputChannels;
+    } else {
+        vm_.devices.outputName  = "(none selected)";
+        vm_.devices.outputValid = false;
+    }
+}
+
+void DashboardPresenter::switchMode(OperatingMode mode) {
+    vm_.mode = mode;
+    requestRevalidation();
+}
+
+bool DashboardPresenter::applyPreset(const std::string& presetId) {
+    if (!services_.applyPreset(presetId)) return false;
+    vm_.activePresetId = presetId;
+    vm_.pipelineStatus = services_.pipelineStatus();
+    notify();
+    return true;
+}
+
+bool DashboardPresenter::switchProfile(const std::string& profileId) {
+    if (!services_.switchToProfile(profileId)) return false;
+    refresh();
+    return true;
+}
+
+void DashboardPresenter::requestRevalidation() {
+    // The state machine re-enters Validating from Dashboard.
+    sm_.send(AppEvent::ValidationStarted);
+    vm_.healthReport = services_.validateForMode(vm_.mode);
+    notify();
+}
+
+} // namespace usa

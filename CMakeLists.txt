@@ -101,6 +101,14 @@ set(USA_SOURCES
     src/pipeline/MusicModePipeline.cpp
     src/tracking/OpenTrackUDP.cpp
     src/tracking/MotionPredictor.cpp
+    # Phase 3 — Desktop shell / UI presenter layer
+    src/ui/AppStateMachine.cpp
+    src/ui/SplashPresenter.cpp
+    src/ui/SetupWizardPresenter.cpp
+    src/ui/DashboardPresenter.cpp
+    src/ui/SettingsPresenter.cpp
+    src/ui/DevicePickerPresenter.cpp
+    src/ui/AppController.cpp
 )
 
 # ─────────────────────────────────────────────────────────────────────────────

@@ -1,0 +1,121 @@
+#pragma once
+
+#include "app/AppServices.h"
+#include "app/Config.h"
+#include "app/DependencyValidator.h"
+#include "app/OperatingMode.h"
+#include "app/PresetCatalog.h"
+#include "app/ProfileModel.h"
+#include "app/ProfileStore.h"
+#include "app/Validation.h"
+#include "audio/DeviceManager.h"
+#include "audio/PortAudioContext.h"
+#include "pipeline/IPipeline.h"
+#include "ui/AppStateMachine.h"
+
+#include <memory>
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace usa {
+
+// ─────────────────────────────────────────────────────────────────────────────
+// AppController
+//
+// Concrete implementation of IAppServices.  Owns the application lifecycle:
+//   • PortAudio context
+//   • DeviceManager
+//   • Active pipeline (GameModePipeline or MusicModePipeline)
+//   • Profile/preset state
+//
+// The GUI layer talks exclusively through IAppServices; it never touches the
+// core engine objects directly.
+//
+// Profile persistence strategy (F3-07):
+//   - On startup, loadStartupProfile() loads the last valid profile from
+//     the AppConfig and stores it as the active profile.
+//   - persistActiveProfile() serialises any in-memory changes back to the
+//     config path so they survive restarts.
+//   - If the saved profile is invalid, recoverSafeProfile() installs a
+//     built-in fallback and notifies the state machine → SafeMode.
+// ─────────────────────────────────────────────────────────────────────────────
+class AppController final : public IAppServices {
+public:
+    // configPath is persisted when the user saves changes.
+    AppController(AppStateMachine& stateMachine,
+                  AppConfig        config,
+                  std::string      configPath);
+
+    ~AppController() override;
+
+    // ── IAppServices ─────────────────────────────────────────────────────────
+
+    [[nodiscard]] ValidationReport validateForMode(OperatingMode mode) const override;
+
+    [[nodiscard]] std::vector<AppProfile>   listProfiles()  const override;
+    [[nodiscard]] std::optional<AppProfile> activeProfile() const override;
+    [[nodiscard]] bool switchToProfile(const std::string& profileId) override;
+
+    [[nodiscard]] std::vector<Preset> presetsForMode(OperatingMode mode) const override;
+    [[nodiscard]] bool applyPreset(const std::string& presetId) override;
+
+    [[nodiscard]] PipelineStatus pipelineStatus() const override;
+
+    [[nodiscard]] std::vector<AudioDeviceInfo> listDevices() const override;
+
+    // ── Lifecycle helpers used by the bootstrap / UI shell ───────────────────
+
+    // Initialise PortAudio and enumerate devices.
+    // Must be called once before any other method.
+    [[nodiscard]] bool initialise();
+
+    // Load (or recover) the startup profile.
+    // Returns false if no valid profile could be found → triggers SafeMode.
+    [[nodiscard]] bool loadStartupProfile();
+
+    // Build and start the pipeline for the active profile.
+    [[nodiscard]] bool startPipeline();
+
+    // Gracefully stop the current pipeline.
+    void stopPipeline();
+
+    // Apply a WizardConfigDelta produced by SetupWizardPresenter.
+    // Updates the in-memory config; does not persist to disk.
+    void applyConfigDelta(int inputDevice,
+                          int outputDevice,
+                          const std::string& trackerHost,
+                          int trackerPort,
+                          const std::string& hrtfPath,
+                          bool trackingEnabled);
+
+    // Persist the in-memory config to configPath_.
+    // Returns false if the write fails.
+    [[nodiscard]] bool persistConfig() const;
+
+    // Access the device manager (needed by presenters that enumerate devices).
+    [[nodiscard]] DeviceManager& deviceManager() noexcept { return deviceMgr_; }
+    [[nodiscard]] const DeviceManager& deviceManager() const noexcept { return deviceMgr_; }
+
+private:
+    AppStateMachine&  sm_;
+    AppConfig         config_;
+    std::string       configPath_;
+
+    PortAudioContext  portAudio_;
+    DeviceManager     deviceMgr_;
+    DependencyValidator validator_;
+    ProfileStore      profileStore_;
+
+    std::vector<AppProfile> profiles_;
+    std::optional<AppProfile> activeProfile_;
+    std::unique_ptr<IPipeline> pipeline_;
+
+    // Rebuild pipeline for the given profile.
+    [[nodiscard]] std::unique_ptr<IPipeline> buildPipeline(const AppProfile& profile);
+
+    // Install a minimal in-memory safe profile so the app can partially run.
+    void installSafeProfile();
+};
+
+} // namespace usa
