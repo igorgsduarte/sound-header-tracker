@@ -2,6 +2,7 @@
 
 #include "app/Config.h"
 #include "audio/DeviceManager.h"
+#include "ui/AppController.h"
 #include "ui/AppStateMachine.h"
 #include "ui/SetupWizardPresenter.h"
 #include "ui/SplashPresenter.h"
@@ -63,10 +64,32 @@ static void test_wizard_completion_reenters_validation() {
     EXPECT_TRUE(sm.currentState() == AppState::Validating);
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// Processing toggle
+// ─────────────────────────────────────────────────────────────────────────────
+
+static void test_processing_toggle_requires_devices() {
+    AppStateMachine sm;
+    AppConfig config = makeDefaultConfig();
+    AppController ctrl(sm, config, "");
+    // initialise() not called → no devices selected (indices stay -1)
+
+    EXPECT_TRUE(!ctrl.isProcessingEnabled());
+
+    // enableProcessing must be blocked when no devices are configured
+    EXPECT_TRUE(!ctrl.enableProcessing());
+    EXPECT_TRUE(!ctrl.isProcessingEnabled());
+
+    // disableProcessing is always safe to call
+    ctrl.disableProcessing();
+    EXPECT_TRUE(!ctrl.isProcessingEnabled());
+}
+
 int main() {
     test_state_machine_transitions();
     test_splash_caches_validation_report();
     test_wizard_completion_reenters_validation();
+    test_processing_toggle_requires_devices();
 
     std::fprintf(stdout,
                  "[startup_tests] passed=%d failed=%d\n",

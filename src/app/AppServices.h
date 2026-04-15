@@ -42,6 +42,13 @@ public:
     // Pipeline lifecycle and status
     [[nodiscard]] virtual PipelineStatus pipelineStatus() const = 0;
 
+    // Audio processing toggle.
+    // enableProcessing() returns false when no valid input/output devices are
+    // configured; the UI should keep the button disabled in that case.
+    [[nodiscard]] virtual bool isProcessingEnabled() const = 0;
+    [[nodiscard]] virtual bool enableProcessing()          = 0;
+    virtual void               disableProcessing()         = 0;
+
     // Device enumeration
     [[nodiscard]] virtual std::vector<AudioDeviceInfo> listDevices() const = 0;
 

@@ -34,6 +34,8 @@ void DashboardPresenter::refresh() {
     vm_.isSafeMode        = sm_.isSafeMode();
 
     buildDeviceSummary();
+    vm_.processingEnabled   = services_.isProcessingEnabled();
+    vm_.canEnableProcessing = vm_.devices.inputValid && vm_.devices.outputValid;
     notify();
 }
 
@@ -92,6 +94,17 @@ void DashboardPresenter::requestRevalidation() {
     // The state machine re-enters Validating from Dashboard.
     sm_.send(AppEvent::ValidationStarted);
     vm_.healthReport = services_.validateForMode(vm_.mode);
+    notify();
+}
+
+void DashboardPresenter::toggleProcessing() {
+    if (vm_.processingEnabled) {
+        services_.disableProcessing();
+    } else if (vm_.canEnableProcessing) {
+        services_.enableProcessing();
+    }
+    vm_.processingEnabled = services_.isProcessingEnabled();
+    vm_.pipelineStatus    = services_.pipelineStatus();
     notify();
 }
 

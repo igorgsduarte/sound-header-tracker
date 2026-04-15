@@ -108,12 +108,14 @@ int runBootstrap(const BootstrapOptions& options) {
 
     switch (sm.currentState()) {
         case AppState::Dashboard: {
-            if (!ctrl.startPipeline()) {
-                if (!options.guiFirst) std::fprintf(stderr, "[main] Pipeline start failed\n");
-                return 1;
-            }
-
+            // GUI-first: leave the engine stopped; the user activates it via the
+            // processing toggle button in the dashboard.
+            // CLI: auto-start for backward-compatible automation/scripting.
             if (!options.guiFirst) {
+                if (!ctrl.startPipeline()) {
+                    std::fprintf(stderr, "[main] Pipeline start failed\n");
+                    return 1;
+                }
                 std::fprintf(stderr, "[main] SHT running.  Press Ctrl-C to stop.\n");
             }
 

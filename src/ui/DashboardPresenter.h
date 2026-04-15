@@ -57,6 +57,11 @@ struct DashboardViewModel {
 
     bool                    isSafeMode = false;
     std::string             safeModeReason;
+
+    // Audio processing toggle state.
+    // The UI should show an enabled button only when canEnableProcessing is true.
+    bool                    processingEnabled    = false;
+    bool                    canEnableProcessing  = false;
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -94,6 +99,10 @@ public:
 
     // Request re-validation (e.g. after the user changes settings).
     void requestRevalidation();
+
+    // Toggle audio processing on/off.
+    // Enabling is a no-op when canEnableProcessing is false.
+    void toggleProcessing();
 
 private:
     AppStateMachine&     sm_;

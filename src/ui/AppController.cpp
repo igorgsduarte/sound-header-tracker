@@ -100,6 +100,27 @@ void AppController::stopPipeline() {
     }
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// IAppServices: audio processing toggle
+// ─────────────────────────────────────────────────────────────────────────────
+
+bool AppController::devicesConfigured() const noexcept {
+    return deviceMgr_.inputIndex() >= 0 && deviceMgr_.outputIndex() >= 0;
+}
+
+bool AppController::isProcessingEnabled() const {
+    return pipeline_ && pipeline_->isRunning();
+}
+
+bool AppController::enableProcessing() {
+    if (!devicesConfigured()) return false;
+    return startPipeline();
+}
+
+void AppController::disableProcessing() {
+    stopPipeline();
+}
+
 std::unique_ptr<IPipeline> AppController::buildPipeline(const AppProfile& profile) {
     if (profile.mode == OperatingMode::Games) {
         return std::make_unique<GameModePipeline>();

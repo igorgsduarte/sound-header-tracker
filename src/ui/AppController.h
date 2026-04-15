@@ -81,6 +81,12 @@ public:
     // Gracefully stop the current pipeline.
     void stopPipeline();
 
+    // ── IAppServices: processing toggle ──────────────────────────────────────
+    [[nodiscard]] bool isProcessingEnabled() const override;
+    // Returns false when no valid input/output devices are configured.
+    [[nodiscard]] bool enableProcessing()          override;
+    void               disableProcessing()         override;
+
     // Apply a WizardConfigDelta produced by SetupWizardPresenter.
     // Updates the in-memory config; does not persist to disk.
     void applyConfigDelta(int inputDevice,
@@ -117,6 +123,10 @@ private:
 
     // Install a minimal in-memory safe profile so the app can partially run.
     void installSafeProfile();
+
+    // True when both an input and an output device have been selected and are
+    // compatible with the current mode requirements.
+    [[nodiscard]] bool devicesConfigured() const noexcept;
 };
 
 } // namespace sht
