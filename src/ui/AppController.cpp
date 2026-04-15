@@ -209,6 +209,39 @@ void AppController::openTerminalWithCommand(const std::string& command) {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
+// IAppServices: spatial radar visualization
+// ─────────────────────────────────────────────────────────────────────────────
+
+SpatialRadarViewModel AppController::spatialRadarSnapshot() const {
+    // When radar is disabled, return an empty snapshot to skip processing.
+    if (!spatialRadarEnabled_) {
+        SpatialRadarViewModel empty;
+        empty.enabled = false;
+        return empty;
+    }
+
+    // Delegate to the running pipeline if available.
+    if (pipeline_ && pipeline_->isRunning()) {
+        return pipeline_->spatialSnapshot();
+    }
+
+    // No active pipeline — return placeholder with radar enabled but no data.
+    SpatialRadarViewModel snap;
+    snap.enabled         = true;
+    snap.hasValidTracker = false;
+    snap.headOrientation = Orientation{};
+    return snap;
+}
+
+void AppController::setSpatialRadarEnabled(bool enabled) {
+    spatialRadarEnabled_ = enabled;
+}
+
+bool AppController::isSpatialRadarEnabled() const {
+    return spatialRadarEnabled_;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
 // Config delta (from wizard) + persistence
 // ─────────────────────────────────────────────────────────────────────────────
 

@@ -65,6 +65,11 @@ public:
     [[nodiscard]] std::vector<AudioDeviceInfo> listDevices() const override;
     void openTerminalWithCommand(const std::string& command) override;
 
+    // ── IAppServices: spatial radar visualization ────────────────────────────
+    [[nodiscard]] SpatialRadarViewModel spatialRadarSnapshot() const override;
+    void setSpatialRadarEnabled(bool enabled) override;
+    [[nodiscard]] bool isSpatialRadarEnabled() const override;
+
     // ── Lifecycle helpers used by the bootstrap / UI shell ───────────────────
 
     // Initialise PortAudio and enumerate devices.
@@ -117,6 +122,9 @@ private:
     std::vector<AppProfile> profiles_;
     std::optional<AppProfile> activeProfile_;
     std::unique_ptr<IPipeline> pipeline_;
+
+    // Spatial radar visualization state.
+    bool spatialRadarEnabled_ = true;
 
     // Rebuild pipeline for the given profile.
     [[nodiscard]] std::unique_ptr<IPipeline> buildPipeline(const AppProfile& profile);

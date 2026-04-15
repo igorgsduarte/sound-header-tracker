@@ -23,6 +23,7 @@ public:
     [[nodiscard]] bool          isRunning() const noexcept override;
     [[nodiscard]] OperatingMode mode()      const noexcept override { return OperatingMode::Games; }
     [[nodiscard]] PipelineStatus status()   const          override;
+    [[nodiscard]] SpatialRadarViewModel spatialSnapshot() const override;
 
 private:
     AppProfile      profile_;

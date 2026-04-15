@@ -33,6 +33,7 @@ public:
     [[nodiscard]] bool          isRunning() const noexcept override;
     [[nodiscard]] OperatingMode mode()      const noexcept override { return OperatingMode::Music; }
     [[nodiscard]] PipelineStatus status()   const          override;
+    [[nodiscard]] SpatialRadarViewModel spatialSnapshot() const override;
 
     // Bypass: pass audio through unprocessed for A/B comparison.
     void setBypass(bool bypass) noexcept;

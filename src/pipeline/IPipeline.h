@@ -3,6 +3,7 @@
 #include "app/AppServices.h"
 #include "app/ProfileModel.h"
 #include "audio/DeviceManager.h"
+#include "ui/SpatialRadarViewModel.h"
 
 namespace sht {
 
@@ -23,6 +24,12 @@ public:
     [[nodiscard]] virtual bool          isRunning() const noexcept = 0;
     [[nodiscard]] virtual OperatingMode mode()      const noexcept = 0;
     [[nodiscard]] virtual PipelineStatus status()   const          = 0;
+
+    // ── Spatial radar visualization ──────────────────────────────────────────
+    // Returns a lightweight snapshot of spatial data for UI visualization.
+    // This method is lock-free and safe to call from the UI thread at ~10-30 Hz.
+    // When the radar is disabled, returns an empty snapshot to save processing.
+    [[nodiscard]] virtual SpatialRadarViewModel spatialSnapshot() const = 0;
 };
 
 } // namespace sht

@@ -36,6 +36,10 @@ void DashboardPresenter::refresh() {
     buildDeviceSummary();
     vm_.processingEnabled   = services_.isProcessingEnabled();
     vm_.canEnableProcessing = vm_.devices.inputValid && vm_.devices.outputValid;
+
+    // Include spatial radar snapshot if enabled.
+    vm_.spatialRadar = services_.spatialRadarSnapshot();
+
     notify();
 }
 
@@ -105,6 +109,25 @@ void DashboardPresenter::toggleProcessing() {
     }
     vm_.processingEnabled = services_.isProcessingEnabled();
     vm_.pipelineStatus    = services_.pipelineStatus();
+    notify();
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Spatial radar actions
+// ─────────────────────────────────────────────────────────────────────────────
+
+void DashboardPresenter::toggleSpatialRadar() {
+    const bool newState = !services_.isSpatialRadarEnabled();
+    services_.setSpatialRadarEnabled(newState);
+    vm_.spatialRadar = services_.spatialRadarSnapshot();
+    notify();
+}
+
+void DashboardPresenter::refreshSpatialRadar() {
+    // Skip refresh when radar is disabled to avoid unnecessary processing.
+    if (!services_.isSpatialRadarEnabled()) return;
+
+    vm_.spatialRadar = services_.spatialRadarSnapshot();
     notify();
 }
 

@@ -5,6 +5,7 @@
 #include "app/PresetCatalog.h"
 #include "app/Validation.h"
 #include "audio/DeviceManager.h"
+#include "ui/SpatialRadarViewModel.h"
 #include <optional>
 #include <string>
 #include <vector>
@@ -56,6 +57,16 @@ public:
     // with the given command pre-filled so the user can inspect and run it.
     // No-ops if command is empty.
     virtual void openTerminalWithCommand(const std::string& command) = 0;
+
+    // ── Spatial Radar Visualization ──────────────────────────────────────────
+    // Query spatial data for UI visualization (lightweight snapshot).
+    // Returns head orientation, sound source positions, and enable state.
+    // Safe to call at ~10-30 Hz from the UI thread.
+    [[nodiscard]] virtual SpatialRadarViewModel spatialRadarSnapshot() const = 0;
+
+    // Toggle radar visualization on/off to reduce processing during gameplay.
+    virtual void setSpatialRadarEnabled(bool enabled) = 0;
+    [[nodiscard]] virtual bool isSpatialRadarEnabled() const = 0;
 };
 
 } // namespace sht

@@ -116,4 +116,26 @@ PipelineStatus MusicModePipeline::status() const {
     return s;
 }
 
+SpatialRadarViewModel MusicModePipeline::spatialSnapshot() const {
+    SpatialRadarViewModel snap;
+
+    // Query current head orientation from tracker (lock-free) if available
+    if (tracker_ && tracker_->isRunning()) {
+        snap.headOrientation = tracker_->getOrientation();
+        snap.hasValidTracker = true;
+    } else {
+        snap.headOrientation = Orientation{};
+        snap.hasValidTracker = false;
+    }
+
+    // Music mode: stereo field represented as two virtual sources (L/R)
+    // FL at +30°, FR at -30° (standard stereo speaker layout)
+    // Colors: matching cyan for L/R stereo pair
+    snap.addSource(SpatialSourceInfo{ 30.0f, 0.0f, 0.6f, 0x00FFFFFF}); // Left  - cyan
+    snap.addSource(SpatialSourceInfo{-30.0f, 0.0f, 0.6f, 0x00FFFFFF}); // Right - cyan
+
+    snap.enabled = true;
+    return snap;
+}
+
 } // namespace sht
