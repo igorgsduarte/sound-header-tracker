@@ -5,6 +5,7 @@
 #include "ui/AppController.h"
 #include "ui/AppStateMachine.h"
 #include "ui/SetupWizardPresenter.h"
+#include "ui/SpatialRadarViewModel.h"
 #include "ui/SplashPresenter.h"
 
 using namespace sht;
@@ -85,11 +86,99 @@ static void test_processing_toggle_requires_devices() {
     EXPECT_TRUE(!ctrl.isProcessingEnabled());
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// Spatial radar visualization
+// ─────────────────────────────────────────────────────────────────────────────
+
+static void test_spatial_radar_enabled_by_default() {
+    AppStateMachine sm;
+    AppConfig config = makeDefaultConfig();
+    AppController ctrl(sm, config, "");
+
+    // Radar should be enabled by default
+    EXPECT_TRUE(ctrl.isSpatialRadarEnabled());
+}
+
+static void test_spatial_radar_toggle() {
+    AppStateMachine sm;
+    AppConfig config = makeDefaultConfig();
+    AppController ctrl(sm, config, "");
+
+    // Initially enabled
+    EXPECT_TRUE(ctrl.isSpatialRadarEnabled());
+
+    // Disable
+    ctrl.setSpatialRadarEnabled(false);
+    EXPECT_TRUE(!ctrl.isSpatialRadarEnabled());
+
+    // Re-enable
+    ctrl.setSpatialRadarEnabled(true);
+    EXPECT_TRUE(ctrl.isSpatialRadarEnabled());
+}
+
+static void test_spatial_radar_snapshot_disabled_returns_empty() {
+    AppStateMachine sm;
+    AppConfig config = makeDefaultConfig();
+    AppController ctrl(sm, config, "");
+
+    // Disable radar
+    ctrl.setSpatialRadarEnabled(false);
+
+    // Snapshot should indicate disabled state
+    SpatialRadarViewModel snap = ctrl.spatialRadarSnapshot();
+    EXPECT_TRUE(!snap.enabled);
+    EXPECT_TRUE(snap.sources.empty());
+}
+
+static void test_spatial_radar_snapshot_enabled_without_pipeline() {
+    AppStateMachine sm;
+    AppConfig config = makeDefaultConfig();
+    AppController ctrl(sm, config, "");
+
+    // Radar enabled but no pipeline running
+    ctrl.setSpatialRadarEnabled(true);
+
+    SpatialRadarViewModel snap = ctrl.spatialRadarSnapshot();
+    EXPECT_TRUE(snap.enabled);
+    EXPECT_TRUE(!snap.hasValidTracker);
+    EXPECT_TRUE(snap.sources.empty());
+}
+
+static void test_spatial_source_info_default_values() {
+    SpatialSourceInfo src;
+    EXPECT_TRUE(src.azimuthDeg == 0.0f);
+    EXPECT_TRUE(src.elevationDeg == 0.0f);
+    EXPECT_TRUE(src.intensity == 0.0f);
+    EXPECT_TRUE(src.colorRGBA == 0xFFFFFFFF);
+}
+
+static void test_spatial_radar_add_source_limit() {
+    SpatialRadarViewModel vm;
+
+    // Add up to the limit
+    for (std::size_t i = 0; i < kMaxRadarSources; ++i) {
+        EXPECT_TRUE(vm.addSource(SpatialSourceInfo{static_cast<float>(i), 0.0f, 0.5f, 0xFF0000FF}));
+    }
+    EXPECT_TRUE(vm.sources.size() == kMaxRadarSources);
+
+    // Adding beyond the limit should fail
+    EXPECT_TRUE(!vm.addSource(SpatialSourceInfo{999.0f, 0.0f, 0.5f, 0xFF0000FF}));
+    EXPECT_TRUE(vm.sources.size() == kMaxRadarSources);
+}
+
 int main() {
     test_state_machine_transitions();
     test_splash_caches_validation_report();
     test_wizard_completion_reenters_validation();
     test_processing_toggle_requires_devices();
+
+    // Spatial radar tests
+    test_spatial_radar_enabled_by_default();
+    test_spatial_radar_toggle();
+    test_spatial_radar_snapshot_disabled_returns_empty();
+    test_spatial_radar_snapshot_enabled_without_pipeline();
+    test_spatial_source_info_default_values();
+    test_spatial_radar_add_source_limit();
 
     std::fprintf(stdout,
                  "[startup_tests] passed=%d failed=%d\n",
