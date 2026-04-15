@@ -25,7 +25,7 @@ const std::vector<Preset> kBuiltinPresets = {
         "",
         "competitive",
         true,
-        "Minimal latency and maximum tracking accuracy for competitive play.",
+        "No smoothing and increased sensitivity for maximum tracking accuracy.",
         { 1.0f, 1.0f, 0.0f, 1.2f, 0.0f },
     },
     {
@@ -46,7 +46,6 @@ const std::vector<Preset> kBuiltinPresets = {
         "default",
         true,
         "Tuned for iRacing 7.1 surround output via a virtual audio device.",
-        // iRacing: light smoothing, standard sensitivity.
         { 1.0f, 1.0f, 0.05f, 1.0f, 5.0f },
     },
     {
