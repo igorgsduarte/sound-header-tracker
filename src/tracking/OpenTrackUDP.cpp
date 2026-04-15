@@ -148,8 +148,8 @@ void OpenTrackUDP::stop() {
 }
 
 Orientation OpenTrackUDP::getOrientation() const noexcept {
-    // Spin until we read a consistent (even generation) snapshot.
-    while (true) {
+    // Try a bounded number of lock-free retries to avoid pathological CPU spin.
+    for (int attempt = 0; attempt < 64; ++attempt) {
         uint32_t gen = orientationState_.generation.load(std::memory_order_acquire);
         if (gen & 1u) continue; // writer in progress
         float y = orientationState_.yaw.load(std::memory_order_relaxed);
@@ -160,6 +160,11 @@ Orientation OpenTrackUDP::getOrientation() const noexcept {
             return {y, p, r};
         }
     }
+    return {
+        orientationState_.yaw.load(std::memory_order_relaxed),
+        orientationState_.pitch.load(std::memory_order_relaxed),
+        orientationState_.roll.load(std::memory_order_relaxed),
+    };
 }
 
 // ---------------------------------------------------------------------------

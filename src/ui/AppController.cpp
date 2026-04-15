@@ -7,7 +7,6 @@
 #include <nlohmann/json.hpp>
 
 #include <cstdio>
-#include <cstdlib>
 #include <fstream>
 #include <string>
 
@@ -101,6 +100,27 @@ void AppController::stopPipeline() {
     }
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// IAppServices: audio processing toggle
+// ─────────────────────────────────────────────────────────────────────────────
+
+bool AppController::devicesConfigured() const noexcept {
+    return deviceMgr_.inputIndex() >= 0 && deviceMgr_.outputIndex() >= 0;
+}
+
+bool AppController::isProcessingEnabled() const {
+    return pipeline_ && pipeline_->isRunning();
+}
+
+bool AppController::enableProcessing() {
+    if (!devicesConfigured()) return false;
+    return startPipeline();
+}
+
+void AppController::disableProcessing() {
+    stopPipeline();
+}
+
 std::unique_ptr<IPipeline> AppController::buildPipeline(const AppProfile& profile) {
     if (profile.mode == OperatingMode::Games) {
         return std::make_unique<GameModePipeline>();
@@ -182,40 +202,43 @@ std::vector<AudioDeviceInfo> AppController::listDevices() const {
 
 void AppController::openTerminalWithCommand(const std::string& command) {
     if (command.empty()) return;
+    std::fprintf(stderr,
+                 "[AppController] External command launch is disabled in GUI-first mode. "
+                 "Copy and run manually: %s\n",
+                 command.c_str());
+}
 
-#if defined(_WIN32)
-    // Open PowerShell with the command pre-filled so the user can review and run it.
-    const std::string escaped = [&] {
-        std::string s;
-        s.reserve(command.size());
-        for (char c : command) {
-            if (c == '"')  s += "\\\"";
-            else           s += c;
-        }
-        return s;
-    }();
-    const std::string cmd = "powershell.exe -NoExit -Command \"" + escaped + "\"";
-    std::system(cmd.c_str());
-#elif defined(__APPLE__)
-    // Open Terminal.app with the command pre-filled using AppleScript.
-    const std::string escaped = [&] {
-        std::string s;
-        s.reserve(command.size());
-        for (char c : command) {
-            if (c == '\'') s += "\\'";
-            else           s += c;
-        }
-        return s;
-    }();
-    const std::string cmd =
-        "osascript -e 'tell application \"Terminal\" to do script \"" + escaped + "\"' "
-        "-e 'tell application \"Terminal\" to activate'";
-    std::system(cmd.c_str());
-#else
-    // Generic fallback: try xterm.
-    const std::string cmd = "xterm -e '" + command + "' &";
-    std::system(cmd.c_str());
-#endif
+// ─────────────────────────────────────────────────────────────────────────────
+// IAppServices: spatial radar visualization
+// ─────────────────────────────────────────────────────────────────────────────
+
+SpatialRadarViewModel AppController::spatialRadarSnapshot() const {
+    // When radar is disabled, return an empty snapshot to skip processing.
+    if (!spatialRadarEnabled_) {
+        SpatialRadarViewModel empty;
+        empty.enabled = false;
+        return empty;
+    }
+
+    // Delegate to the running pipeline if available.
+    if (pipeline_ && pipeline_->isRunning()) {
+        return pipeline_->spatialSnapshot();
+    }
+
+    // No active pipeline — return placeholder with radar enabled but no data.
+    SpatialRadarViewModel snap;
+    snap.enabled         = true;
+    snap.hasValidTracker = false;
+    snap.headOrientation = Orientation{};
+    return snap;
+}
+
+void AppController::setSpatialRadarEnabled(bool enabled) {
+    spatialRadarEnabled_ = enabled;
+}
+
+bool AppController::isSpatialRadarEnabled() const {
+    return spatialRadarEnabled_;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

@@ -10,8 +10,10 @@ namespace sht {
 DevicePickerPresenter::DevicePickerPresenter(const DeviceManager& deviceManager,
                                              OperatingMode        mode,
                                              int                  currentInputIndex,
-                                             int                  currentOutputIndex)
+                                             int                  currentOutputIndex,
+                                             double               currentSampleRate)
     : deviceMgr_(deviceManager)
+    , sampleRate_(currentSampleRate > 0.0 ? currentSampleRate : 48000.0)
 {
     vm_.mode                = mode;
     vm_.selectedInputIndex  = currentInputIndex;
@@ -90,7 +92,7 @@ void DevicePickerPresenter::validateSelection() {
                                  ? req.requiredInputChannels
                                  : req.minInputChannels;
     request.outputChannels = req.requiredOutputChannels;
-    request.sampleRate     = 48000.0;
+    request.sampleRate     = sampleRate_;
 
     const DeviceValidationReport dvr = deviceMgr_.validateSelection(request);
 
@@ -131,7 +133,7 @@ void DevicePickerPresenter::testCurrentSelection() {
                                  ? req.requiredInputChannels
                                  : req.minInputChannels;
     request.outputChannels = req.requiredOutputChannels;
-    request.sampleRate     = 48000.0;
+    request.sampleRate     = sampleRate_;
 
     const DeviceValidationReport dvr = deviceMgr_.validateSelection(request);
     vm_.previewPassed  = dvr.ok();

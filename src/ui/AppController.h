@@ -65,6 +65,11 @@ public:
     [[nodiscard]] std::vector<AudioDeviceInfo> listDevices() const override;
     void openTerminalWithCommand(const std::string& command) override;
 
+    // ── IAppServices: spatial radar visualization ────────────────────────────
+    [[nodiscard]] SpatialRadarViewModel spatialRadarSnapshot() const override;
+    void setSpatialRadarEnabled(bool enabled) override;
+    [[nodiscard]] bool isSpatialRadarEnabled() const override;
+
     // ── Lifecycle helpers used by the bootstrap / UI shell ───────────────────
 
     // Initialise PortAudio and enumerate devices.
@@ -80,6 +85,12 @@ public:
 
     // Gracefully stop the current pipeline.
     void stopPipeline();
+
+    // ── IAppServices: processing toggle ──────────────────────────────────────
+    [[nodiscard]] bool isProcessingEnabled() const override;
+    // Returns false when no valid input/output devices are configured.
+    [[nodiscard]] bool enableProcessing()          override;
+    void               disableProcessing()         override;
 
     // Apply a WizardConfigDelta produced by SetupWizardPresenter.
     // Updates the in-memory config; does not persist to disk.
@@ -112,11 +123,18 @@ private:
     std::optional<AppProfile> activeProfile_;
     std::unique_ptr<IPipeline> pipeline_;
 
+    // Spatial radar visualization state.
+    bool spatialRadarEnabled_ = true;
+
     // Rebuild pipeline for the given profile.
     [[nodiscard]] std::unique_ptr<IPipeline> buildPipeline(const AppProfile& profile);
 
     // Install a minimal in-memory safe profile so the app can partially run.
     void installSafeProfile();
+
+    // True when both an input and an output device have been selected and are
+    // compatible with the current mode requirements.
+    [[nodiscard]] bool devicesConfigured() const noexcept;
 };
 
 } // namespace sht

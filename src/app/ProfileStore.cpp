@@ -24,9 +24,18 @@ std::vector<AppProfile> ProfileStore::loadAll(const AppConfig& config) const {
 
         // Use mode-required input channels if defined; otherwise fall back to engine config.
         const ModeRequirements req = requirementsFor(ap.mode);
-        ap.audio.inputChannels = (req.requiredInputChannels > 0)
-                                     ? req.requiredInputChannels
-                                     : config.engine.inputChannels;
+        if (req.requiredInputChannels > 0) {
+            ap.audio.inputChannels = req.requiredInputChannels;
+        } else {
+            int channels = config.engine.inputChannels;
+            if (channels < req.minInputChannels || channels > req.maxInputChannels) {
+                channels = (ap.mode == OperatingMode::Music) ? 2 : req.minInputChannels;
+            }
+            if (ap.mode == OperatingMode::Music && channels > 2) {
+                channels = 2;
+            }
+            ap.audio.inputChannels = channels;
+        }
 
         ap.tracker.enabled             = pc.trackingEnabled;
         ap.tracker.host                = config.engine.trackerHost;

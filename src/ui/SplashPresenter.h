@@ -8,6 +8,8 @@
 #include "ui/AppStateMachine.h"
 
 #include <functional>
+#include <atomic>
+#include <future>
 #include <string>
 #include <vector>
 
@@ -71,9 +73,13 @@ public:
     // Posts ValidationStarted before running and ValidationPassed /
     // ValidationFailed to the state machine when done.
     void runValidation(OperatingMode mode);
+    bool runValidationAsync(OperatingMode mode);
+    [[nodiscard]] bool isValidationRunning() const noexcept;
 
     // Read the last built view model (safe to call from the render thread).
     [[nodiscard]] const SplashViewModel& viewModel() const noexcept { return vm_; }
+    [[nodiscard]] const ValidationReport& lastReport() const noexcept { return lastReport_; }
+    [[nodiscard]] bool hasLastReport() const noexcept { return hasLastReport_; }
 
 private:
     AppStateMachine&     sm_;
@@ -81,6 +87,10 @@ private:
     const DeviceManager& deviceMgr_;
     DependencyValidator  validator_;
     SplashViewModel      vm_;
+    ValidationReport     lastReport_;
+    bool                 hasLastReport_ = false;
+    std::atomic<bool>    validationRunning_{false};
+    std::future<void>    asyncTask_;
     ViewModelChanged     onChange_;
 
     // Build checks from a ValidationReport and update vm_.

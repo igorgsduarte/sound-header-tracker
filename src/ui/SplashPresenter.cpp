@@ -11,6 +11,10 @@ SplashPresenter::SplashPresenter(AppStateMachine&     stateMachine,
 {}
 
 void SplashPresenter::runValidation(OperatingMode mode) {
+    if (validationRunning_.exchange(true, std::memory_order_acq_rel)) {
+        return;
+    }
+
     vm_            = SplashViewModel{};
     vm_.mode       = mode;
     vm_.isValidating = true;
@@ -25,6 +29,8 @@ void SplashPresenter::runValidation(OperatingMode mode) {
 
     const ValidationReport report =
         validator_.validateStartup(config_, deviceMgr_, mode);
+    lastReport_ = report;
+    hasLastReport_ = true;
 
     vm_.progress = 0.9f;
     applyReport(report, mode);
@@ -43,6 +49,59 @@ void SplashPresenter::runValidation(OperatingMode mode) {
         notify();
         sm_.send(AppEvent::ValidationPassed);
     }
+
+    validationRunning_.store(false, std::memory_order_release);
+}
+
+bool SplashPresenter::runValidationAsync(OperatingMode mode) {
+    if (validationRunning_.exchange(true, std::memory_order_acq_rel)) {
+        return false;
+    }
+    if (asyncTask_.valid()) {
+        asyncTask_.wait();
+    }
+    asyncTask_ = std::async(std::launch::async, [this, mode] {
+        vm_            = SplashViewModel{};
+        vm_.mode       = mode;
+        vm_.isValidating = true;
+        vm_.progress   = 0.0f;
+        vm_.statusMessage = "Checking environment…";
+        notify();
+
+        sm_.send(AppEvent::ValidationStarted);
+
+        vm_.progress = 0.3f;
+        notify();
+
+        const ValidationReport report =
+            validator_.validateStartup(config_, deviceMgr_, mode);
+        lastReport_ = report;
+        hasLastReport_ = true;
+
+        vm_.progress = 0.9f;
+        applyReport(report, mode);
+
+        vm_.isValidating = false;
+        vm_.progress = 1.0f;
+
+        if (vm_.hasBlockingIssues) {
+            vm_.statusMessage = "Setup required before continuing.";
+            notify();
+            sm_.send(AppEvent::ValidationFailed);
+        } else {
+            vm_.statusMessage = vm_.warningCount > 0
+                ? "Ready — some optional components are missing."
+                : "All checks passed.";
+            notify();
+            sm_.send(AppEvent::ValidationPassed);
+        }
+        validationRunning_.store(false, std::memory_order_release);
+    });
+    return true;
+}
+
+bool SplashPresenter::isValidationRunning() const noexcept {
+    return validationRunning_.load(std::memory_order_acquire);
 }
 
 void SplashPresenter::applyReport(const ValidationReport& report, OperatingMode mode) {

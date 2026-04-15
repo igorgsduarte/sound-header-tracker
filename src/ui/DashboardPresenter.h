@@ -7,6 +7,7 @@
 #include "app/Validation.h"
 #include "audio/DeviceManager.h"
 #include "ui/AppStateMachine.h"
+#include "ui/SpatialRadarViewModel.h"
 
 #include <functional>
 #include <optional>
@@ -57,6 +58,16 @@ struct DashboardViewModel {
 
     bool                    isSafeMode = false;
     std::string             safeModeReason;
+
+    // Audio processing toggle state.
+    // The UI should show an enabled button only when canEnableProcessing is true.
+    bool                    processingEnabled    = false;
+    bool                    canEnableProcessing  = false;
+
+    // ── Spatial radar visualization ──────────────────────────────────────────
+    // Contains head orientation, sound source positions, and enable state.
+    // Update this at ~10-30 Hz via DashboardPresenter::refreshSpatialRadar().
+    SpatialRadarViewModel   spatialRadar;
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -94,6 +105,22 @@ public:
 
     // Request re-validation (e.g. after the user changes settings).
     void requestRevalidation();
+
+    // Toggle audio processing on/off.
+    // Enabling is a no-op when canEnableProcessing is false.
+    void toggleProcessing();
+
+    // ── Spatial radar actions ────────────────────────────────────────────────
+
+    // Toggle spatial radar visualization on/off.
+    // When disabled, spatialRadarSnapshot() returns an empty snapshot,
+    // reducing processing overhead during gameplay.
+    void toggleSpatialRadar();
+
+    // Refresh only the spatial radar portion of the view model.
+    // Call this at ~10-30 Hz from the UI while the radar is visible.
+    // Does nothing when the radar is disabled.
+    void refreshSpatialRadar();
 
 private:
     AppStateMachine&     sm_;

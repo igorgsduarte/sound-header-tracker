@@ -104,4 +104,50 @@ PipelineStatus GameModePipeline::status() const {
     return s;
 }
 
+SpatialRadarViewModel GameModePipeline::spatialSnapshot() const {
+    SpatialRadarViewModel snap;
+
+    // Query current head orientation from tracker (lock-free)
+    if (profile_.tracker.enabled && tracker_.isRunning()) {
+        snap.headOrientation = tracker_.getOrientation();
+        snap.hasValidTracker = true;
+    } else {
+        snap.headOrientation = Orientation{};
+        snap.hasValidTracker = false;
+    }
+
+    // Populate fixed 7.1 surround source positions for Games mode.
+    // These represent the virtual speaker positions around the listener.
+    // In a real implementation, intensities would come from the audio engine.
+    // Colors correspond to standard surround channel assignments.
+
+    // Standard 7.1 speaker positions (azimuth angles, elevation = 0):
+    // FL (Front Left):   +30°     FR (Front Right):  -30°
+    // FC (Front Center):  0°      LFE: N/A (not visualized)
+    // BL (Back Left):   +150°     BR (Back Right):  -150°
+    // SL (Side Left):    +90°     SR (Side Right):   -90°
+
+    // Colors: FL/FR cyan, FC white, BL/BR magenta, SL/SR green
+    static const struct {
+        float azimuth;
+        uint32_t color;
+    } kSpeakers[7] = {
+        {  30.0f, 0x00FFFFFF}, // FL - cyan
+        { -30.0f, 0x00FFFFFF}, // FR - cyan
+        {   0.0f, 0xFFFFFFFF}, // FC - white
+        { 150.0f, 0xFF00FFFF}, // BL - magenta
+        {-150.0f, 0xFF00FFFF}, // BR - magenta
+        {  90.0f, 0x00FF00FF}, // SL - green
+        { -90.0f, 0x00FF00FF}, // SR - green
+    };
+
+    // Placeholder intensities (would come from real-time audio analysis)
+    for (const auto& spk : kSpeakers) {
+        snap.addSource(SpatialSourceInfo{spk.azimuth, 0.0f, 0.5f, spk.color});
+    }
+
+    snap.enabled = true;
+    return snap;
+}
+
 } // namespace sht
