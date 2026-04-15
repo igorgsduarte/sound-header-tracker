@@ -6,6 +6,10 @@ on:
   pull_request:
     branches: [main, develop]
 
+# Restrict permissions for security
+permissions:
+  contents: read
+
 jobs:
   validate:
     name: Code Validation
@@ -67,7 +71,7 @@ jobs:
       - name: Install runtime dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y libportaudio2
+          sudo apt-get install -y libportaudio2 libfftw3-3
 
       - name: Download build artifacts
         uses: actions/download-artifact@v4
@@ -76,7 +80,7 @@ jobs:
           path: build/
 
       - name: Make test binaries executable
-        run: chmod +x build/orientation_tests build/startup_tests
+        run: find build -maxdepth 1 -name '*_tests' -type f -exec chmod +x {} \;
 
       - name: Run tests
         run: ctest --test-dir build --output-on-failure
