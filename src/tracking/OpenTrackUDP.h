@@ -53,6 +53,12 @@ private:
     SocketType sock_{kInvalidSocket};
     std::string host_{"127.0.0.1"};
     uint16_t   port_{4242};
+
+#ifdef _WIN32
+    // Track whether WSAStartup was successfully called, to avoid calling
+    // WSACleanup without a matching WSAStartup.
+    bool wsaInitialized_{false};
+#endif
 };
 
 } // namespace sht

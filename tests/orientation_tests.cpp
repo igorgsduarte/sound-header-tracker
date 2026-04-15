@@ -87,11 +87,11 @@ static void test_orientation_arithmetic() {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// 2. Orientation::fromDegrees
+// 2. Orientation::degreesToRadians (formerly fromDegrees)
 // ─────────────────────────────────────────────────────────────────────────────
 
-static void test_orientation_from_degrees() {
-    Orientation o = Orientation::fromDegrees(90.0f, 0.0f, 0.0f);
+static void test_orientation_degrees_to_radians() {
+    Orientation o = Orientation::degreesToRadians(90.0f, 0.0f, 0.0f);
     constexpr float kDeg2Rad = static_cast<float>(std::numbers::pi) / 180.0f;
     EXPECT_NEAR(o.yaw,   90.0f * kDeg2Rad, 1e-4f);
     EXPECT_NEAR(o.pitch, 0.0f,             1e-4f);
@@ -647,7 +647,7 @@ static void test_profile_store_validate_bad_channels() {
 
 int main() {
     test_orientation_arithmetic();
-    test_orientation_from_degrees();
+    test_orientation_degrees_to_radians();
     test_rotation_matrix_identity();
     test_rotation_matrix_orthogonal();
     test_ambisonics_rotation_w_preserved();

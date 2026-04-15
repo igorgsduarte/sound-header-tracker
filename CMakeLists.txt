@@ -12,6 +12,11 @@ if(NOT CMAKE_BUILD_TYPE)
     set(CMAKE_BUILD_TYPE Release)
 endif()
 
+# Option to enable native CPU optimizations.
+# Default: OFF for distributable builds, ON for local development.
+# When OFF, uses portable x86-64-v2 baseline (SSE3, SSSE3, SSE4.1, SSE4.2, POPCNT).
+option(SHT_NATIVE_OPTIMIZATIONS "Enable -march=native for maximum performance on build machine (not portable)" OFF)
+
 # Enable LTO for Release builds
 include(CheckIPOSupported)
 check_ipo_supported(RESULT _ipo_ok OUTPUT _ipo_err)
@@ -156,14 +161,23 @@ if(WIN32)
     target_link_libraries(sht_lib PUBLIC ws2_32)
 endif()
 
-# Compiler warnings
+# Compiler warnings and optimizations
 target_compile_options(sht_lib PRIVATE
     $<$<CXX_COMPILER_ID:GNU,Clang,AppleClang>:
         -Wall -Wextra -Wpedantic -Wshadow
-        -march=native -O3 -fno-strict-aliasing
+        -fno-strict-aliasing
+    >
+    $<$<AND:$<CXX_COMPILER_ID:GNU,Clang,AppleClang>,$<BOOL:${SHT_NATIVE_OPTIMIZATIONS}>>:
+        -march=native -O3
+    >
+    $<$<AND:$<CXX_COMPILER_ID:GNU,Clang,AppleClang>,$<NOT:$<BOOL:${SHT_NATIVE_OPTIMIZATIONS}>>>:
+        -march=x86-64-v2 -O2
     >
     $<$<CXX_COMPILER_ID:MSVC>:
-        /W4 /arch:AVX2
+        /W4
+    >
+    $<$<AND:$<CXX_COMPILER_ID:MSVC>,$<BOOL:${SHT_NATIVE_OPTIMIZATIONS}>>:
+        /arch:AVX2
     >
     $<$<AND:$<CXX_COMPILER_ID:MSVC>,$<CONFIG:Release>>:/O2>
 )
