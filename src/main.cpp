@@ -1,20 +1,16 @@
 #include "app/Config.h"
-#include "app/DependencyValidator.h"
 #include "app/OperatingMode.h"
-#include "app/ProfileStore.h"
 #include "app/RuntimeContract.h"
 #include "app/Validation.h"
-#include "audio/DeviceManager.h"
-#include "audio/PortAudioContext.h"
-#include "pipeline/GameModePipeline.h"
-#include "pipeline/MusicModePipeline.h"
+#include "ui/AppController.h"
+#include "ui/AppStateMachine.h"
+#include "ui/SplashPresenter.h"
 
 #include <atomic>
 #include <csignal>
 #include <chrono>
-#include <cstdlib>
 #include <cstdio>
-#include <memory>
+#include <cstdlib>
 #include <string>
 #include <thread>
 
@@ -64,6 +60,33 @@ CliOptions parseArgs(int argc, char* argv[]) {
     return options;
 }
 
+// Text renderer for the SplashViewModel — called on every view-model change.
+void renderSplash(const sht::SplashViewModel& vm) {
+    if (vm.isValidating) {
+        std::fprintf(stderr, "[splash] checking... %.0f%%\n",
+                     vm.progress * 100.0f);
+        return;
+    }
+
+    std::fprintf(stderr, "\n[splash] %s %s  mode=%s\n",
+                 vm.appName.c_str(),
+                 vm.appVersion.c_str(),
+                 sht::toString(vm.mode));
+
+    for (const auto& check : vm.checks) {
+        const char* tag =
+            check.status == sht::ValidationStatus::Passed  ? "[pass]" :
+            check.status == sht::ValidationStatus::Warning ? "[warn]" : "[fail]";
+        std::fprintf(stderr, "  %s  %s\n", tag, check.label.c_str());
+        if (!check.detail.empty())
+            std::fprintf(stderr, "         detail: %s\n", check.detail.c_str());
+        if (!check.remediation.empty() && check.isBlocking())
+            std::fprintf(stderr, "         fix:    %s\n", check.remediation.c_str());
+    }
+
+    std::fprintf(stderr, "  --> %s\n\n", vm.statusMessage.c_str());
+}
+
 } // namespace
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -79,111 +102,104 @@ int main(int argc, char* argv[]) {
     }
 
     const sht::ConfigLoadResult configResult = sht::loadAppConfig(options.configPath);
-    sht::ValidationReport validation = configResult.report;
 
-    if (validation.hasBlockingIssues()) {
-        sht::printValidationReport(validation);
+    // Config-level blocking issues (malformed JSON, bad schema) are fatal.
+    // A missing file is only a warning — the app continues with built-in defaults.
+    if (configResult.report.hasBlockingIssues()) {
+        sht::printValidationReport(configResult.report);
         return 1;
     }
 
-    sht::PortAudioContext portAudio;
-    if (!portAudio.initialize()) {
-        std::fprintf(stderr, "[main] PortAudio initialization failed: %s\n",
-                     portAudio.lastError().c_str());
+    // ── Bootstrap the UI layer ─────────────────────────────────────────────
+    sht::AppStateMachine sm;
+    sht::AppController   ctrl(sm, configResult.config, options.configPath);
+
+    sm.onStateChange([](sht::AppState from, sht::AppState to, sht::AppEvent event) {
+        std::fprintf(stderr, "[app] %s -> %s  (event: %s)\n",
+                     sht::toString(from), sht::toString(to), sht::toString(event));
+    });
+
+    if (!ctrl.initialise()) {
+        std::fprintf(stderr, "[main] Initialisation failed\n");
         return 1;
     }
 
-    sht::DeviceManager devMgr;
-    if (!devMgr.refresh()) {
+    ctrl.loadStartupProfile();
+
+    const auto profileOpt = ctrl.activeProfile();
+    if (!profileOpt.has_value()) {
+        std::fprintf(stderr, "[main] No active profile\n");
         return 1;
     }
+    const sht::OperatingMode mode = profileOpt->mode;
 
-    devMgr.selectInput(configResult.config.engine.inputDevice);
-    devMgr.selectOutput(configResult.config.engine.outputDevice);
-
-    // Resolve the active profile.
-    sht::ProfileStore profileStore;
-    const auto activeProfileOpt = profileStore.activeProfile(configResult.config);
-    if (!activeProfileOpt.has_value()) {
-        std::fprintf(stderr, "[main] No active profile could be resolved\n");
-        return 1;
-    }
-    const sht::AppProfile& profile = *activeProfileOpt;
-    const sht::OperatingMode mode  = profile.mode;
-
-    // Mode-aware startup validation.
-    const sht::DependencyValidator dependencyValidator;
-    sht::appendValidationReport(
-        validation,
-        dependencyValidator.validateStartup(configResult.config, devMgr, mode));
-
-    if (!validation.issues.empty()) {
-        sht::printValidationReport(validation);
-    }
-
+    // ── --validate-only path ───────────────────────────────────────────────
     if (options.validateOnly) {
-        if (!validation.hasBlockingIssues()) {
+        sht::ValidationReport vr = configResult.report;
+        sht::appendValidationReport(vr, ctrl.validateForMode(mode));
+        sht::printValidationReport(vr);
+        if (!vr.hasBlockingIssues())
             std::fprintf(stderr, "[main] Startup validation passed\n");
+        return vr.hasBlockingIssues() ? 1 : 0;
+    }
+
+    // ── Splash screen — runs validation and drives the state machine ───────
+    sht::SplashPresenter splash(sm, configResult.config, ctrl.deviceManager());
+    splash.onViewModelChanged([](const sht::SplashViewModel& vm) {
+        renderSplash(vm);
+    });
+
+    splash.runValidation(mode);
+
+    // ── Branch on state machine outcome ────────────────────────────────────
+    switch (sm.currentState()) {
+        case sht::AppState::Dashboard: {
+            if (!ctrl.startPipeline()) {
+                std::fprintf(stderr, "[main] Pipeline start failed\n");
+                return 1;
+            }
+            std::fprintf(stderr, "[main] SHT running.  Press Ctrl-C to stop.\n");
+
+            const bool debugLog = configResult.config.app.debugLogging;
+            while (gRunning.load(std::memory_order_acquire)) {
+                std::this_thread::sleep_for(std::chrono::milliseconds(100));
+
+                if (debugLog) {
+                    const sht::PipelineStatus ps = ctrl.pipelineStatus();
+                    std::fprintf(stderr,
+                                 "[diag] mode=%s  running=%s  tracker=%s  callback=%.3f ms\n",
+                                 sht::toString(mode),
+                                 ps.running ? "yes" : "no",
+                                 ps.trackerActive ? "active" : "off",
+                                 ps.lastCallbackMs);
+                }
+            }
+
+            std::fprintf(stderr, "\n[main] Shutting down...\n");
+            ctrl.stopPipeline();
+            return 0;
         }
-        return validation.hasBlockingIssues() ? 1 : 0;
-    }
 
-    if (validation.hasBlockingIssues()) {
-        return 1;
-    }
-
-    std::fprintf(stderr,
-        "[main] Configuration:\n"
-        "       schema=%d  profile=%s  mode=%s\n"
-        "       sample_rate=%g  buffer=%d  pred_horizon=%.1f ms\n",
-        configResult.config.schemaVersion,
-        profile.id.c_str(),
-        sht::toString(mode),
-        profile.audio.sampleRate,
-        profile.audio.bufferSize,
-        profile.tracker.predictionHorizonMs);
-
-    devMgr.printDevices();
-
-    // Create and prepare the mode-appropriate pipeline.
-    std::unique_ptr<sht::IPipeline> pipeline;
-    if (mode == sht::OperatingMode::Games) {
-        pipeline = std::make_unique<sht::GameModePipeline>();
-    } else {
-        pipeline = std::make_unique<sht::MusicModePipeline>();
-    }
-
-    if (!pipeline->prepare(profile, devMgr)) {
-        std::fprintf(stderr, "[main] Pipeline prepare failed\n");
-        return 1;
-    }
-
-    if (!pipeline->start()) {
-        std::fprintf(stderr, "[main] Pipeline start failed\n");
-        return 1;
-    }
-
-    std::fprintf(stderr, "[main] SHT running.  Press Ctrl-C to stop.\n");
-
-    // ── Main loop ─────────────────────────────────────────────────────────
-    const bool debugLog = configResult.config.app.debugLogging;
-    while (gRunning.load(std::memory_order_acquire)) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(100));
-
-        if (debugLog) {
-            const sht::PipelineStatus ps = pipeline->status();
+        case sht::AppState::GuidedSetup: {
+            // The splash already printed each failing check; add a clear summary line.
+            const sht::ValidationReport vr = ctrl.validateForMode(mode);
+            sht::printValidationReport(vr);
             std::fprintf(stderr,
-                         "[diag] mode=%s  running=%s  tracker=%s  callback=%.3f ms\n",
-                         sht::toString(mode),
-                         ps.running ? "yes" : "no",
-                         ps.trackerActive ? "active" : "off",
-                         ps.lastCallbackMs);
+                "[main] Setup required — fix the issues above, then re-run.\n"
+                "       Config: %s\n",
+                options.configPath.c_str());
+            return 1;
+        }
+
+        case sht::AppState::SafeMode: {
+            std::fprintf(stderr, "[main] Safe mode — cannot start the pipeline.\n");
+            return 1;
+        }
+
+        default: {
+            std::fprintf(stderr, "[main] Unexpected state after validation: %s\n",
+                         sht::toString(sm.currentState()));
+            return 1;
         }
     }
-
-    // ── Shutdown ──────────────────────────────────────────────────────────
-    std::fprintf(stderr, "\n[main] Shutting down…\n");
-    pipeline->stop();
-
-    return 0;
 }

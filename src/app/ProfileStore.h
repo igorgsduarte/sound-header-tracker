@@ -8,7 +8,7 @@
 
 namespace sht {
 
-class AppConfig;
+struct AppConfig;
 
 class ProfileStore {
 public:
