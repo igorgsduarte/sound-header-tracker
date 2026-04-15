@@ -86,6 +86,27 @@ static void test_processing_toggle_requires_devices() {
     EXPECT_TRUE(!ctrl.isProcessingEnabled());
 }
 
+static void test_apply_config_delta_updates_active_profile() {
+    AppStateMachine sm;
+    AppConfig config = makeDefaultConfig();
+    config.activeProfileId = "default-games";
+    AppController ctrl(sm, config, "");
+
+    EXPECT_TRUE(ctrl.loadStartupProfile());
+    EXPECT_TRUE(ctrl.activeProfile().has_value());
+
+    ctrl.applyConfigDelta(3, 4, "127.0.0.1", 5555, "custom-hrtf", false);
+
+    const auto profile = ctrl.activeProfile();
+    EXPECT_TRUE(profile.has_value());
+    EXPECT_TRUE(profile->audio.inputDevice == 3);
+    EXPECT_TRUE(profile->audio.outputDevice == 4);
+    EXPECT_TRUE(profile->audio.hrtfPath == "custom-hrtf");
+    EXPECT_TRUE(profile->tracker.host == "127.0.0.1");
+    EXPECT_TRUE(profile->tracker.port == 5555);
+    EXPECT_TRUE(!profile->tracker.enabled);
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Spatial radar visualization
 // ─────────────────────────────────────────────────────────────────────────────
@@ -171,6 +192,7 @@ int main() {
     test_splash_caches_validation_report();
     test_wizard_completion_reenters_validation();
     test_processing_toggle_requires_devices();
+    test_apply_config_delta_updates_active_profile();
 
     // Spatial radar tests
     test_spatial_radar_enabled_by_default();

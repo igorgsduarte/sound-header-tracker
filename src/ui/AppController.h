@@ -63,7 +63,6 @@ public:
     [[nodiscard]] PipelineStatus pipelineStatus() const override;
 
     [[nodiscard]] std::vector<AudioDeviceInfo> listDevices() const override;
-    void openTerminalWithCommand(const std::string& command) override;
 
     // ── IAppServices: spatial radar visualization ────────────────────────────
     [[nodiscard]] SpatialRadarViewModel spatialRadarSnapshot() const override;
@@ -104,6 +103,7 @@ public:
     // Persist the in-memory config to configPath_.
     // Returns false if the write fails.
     [[nodiscard]] bool persistConfig() const;
+    [[nodiscard]] const AppConfig& config() const noexcept { return config_; }
 
     // Access the device manager (needed by presenters that enumerate devices).
     [[nodiscard]] DeviceManager& deviceManager() noexcept { return deviceMgr_; }

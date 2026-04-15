@@ -31,9 +31,9 @@ bool AudioEngine::open(const AudioConfig& cfg) {
             return false;
         }
     } else if (cfg.engineMode == AudioEngineMode::StereoBinaural) {
-        if (cfg.inputChannels != 2) {
+        if (cfg.inputChannels < 1 || cfg.inputChannels > 2) {
             std::fprintf(stderr,
-                         "[AudioEngine] StereoBinaural requires 2 input channels, got %d\n",
+                         "[AudioEngine] StereoBinaural requires 1 or 2 input channels, got %d\n",
                          cfg.inputChannels);
             return false;
         }
@@ -81,6 +81,7 @@ bool AudioEngine::open(const AudioConfig& cfg) {
         return false;
     }
     engineMode_ = cfg.engineMode;
+    inputChannels_ = cfg.inputChannels;
     std::fprintf(stderr, "[AudioEngine] Stream opened  sr=%.0f  buf=%zu  mode=%s\n",
                  cfg.sampleRate, cfg.bufferSize,
                  cfg.engineMode == AudioEngineMode::StereoBinaural ? "stereo-binaural" : "surround71-binaural");
@@ -148,8 +149,14 @@ int AudioEngine::onAudio(const float* input, float* output, unsigned long frames
     // Bypass: pass input directly to output without any DSP processing.
     if (bypass_.load(std::memory_order_acquire)) {
         if (engineMode_ == AudioEngineMode::StereoBinaural) {
-            // Input is already stereo — copy straight through.
-            std::memcpy(output, input, frames * 2 * sizeof(float));
+            if (inputChannels_ == 1) {
+                for (unsigned long i = 0; i < frames; ++i) {
+                    output[i * 2 + 0] = input[i];
+                    output[i * 2 + 1] = input[i];
+                }
+            } else {
+                std::memcpy(output, input, frames * 2 * sizeof(float));
+            }
         } else {
             // For surround input, output the front-left / front-right pair (ch0+ch1).
             for (unsigned long i = 0; i < frames; ++i) {
@@ -171,10 +178,12 @@ int AudioEngine::onAudio(const float* input, float* output, unsigned long frames
     // 2. Prepare the input buffer passed to Ambisonics
     const float* processInput = input;
     if (engineMode_ == AudioEngineMode::StereoBinaural) {
-        // Zero-pad stereo to 8-channel interleaved: ch0=FrontLeft, ch1=FrontRight, rest=0.
+        // Zero-pad mono/stereo to 8-channel interleaved: ch0=FrontLeft, ch1=FrontRight, rest=0.
         for (unsigned long i = 0; i < frames; ++i) {
-            expandedInput_[i * kSurroundChannels + 0] = input[i * 2 + 0];
-            expandedInput_[i * kSurroundChannels + 1] = input[i * 2 + 1];
+            const float leftSample = inputChannels_ == 1 ? input[i] : input[i * 2 + 0];
+            const float rightSample = inputChannels_ == 1 ? input[i] : input[i * 2 + 1];
+            expandedInput_[i * kSurroundChannels + 0] = leftSample;
+            expandedInput_[i * kSurroundChannels + 1] = rightSample;
             for (std::size_t ch = 2; ch < kSurroundChannels; ++ch)
                 expandedInput_[i * kSurroundChannels + ch] = 0.0f;
         }

@@ -1,37 +1,43 @@
 {
-    "schema_version": 2,
-    "engine": {
-        "audio": {
-            "sample_rate": 48000,
-            "buffer_size": 64,
-            "input_device": -1,
-            "output_device": -1,
-            "input_channels": 8,
-            "output_channels": 2
-        },
-        "tracking": {
-            "host": "127.0.0.1",
-            "port": 4242
-        },
-        "hrtf": {
-            "path": ""
-        }
-    },
-    "app": {
-        "debug_logging": false,
-        "windows": {
-            "preferred_gui_stack": "qt6-widgets"
-        }
-    },
-    "profiles": {
-        "active_profile_id": "default-games",
-        "items": [
-            {
-                "id": "default-games",
-                "name": "Default Games",
-                "mode": "games",
-                "tracking_enabled": true
-            }
-        ]
+  "app": {
+    "debug_logging": false,
+    "windows": {
+      "preferred_gui_stack": "qt6-widgets"
     }
+  },
+  "engine": {
+    "audio": {
+      "buffer_size": 64,
+      "input_channels": 1,
+      "input_device": 0,
+      "output_channels": 2,
+      "output_device": -1,
+      "sample_rate": 48000.0
+    },
+    "hrtf": {
+      "path": ""
+    },
+    "tracking": {
+      "host": "127.0.0.1",
+      "port": 4242
+    }
+  },
+  "profiles": {
+    "active_profile_id": "default-music",
+    "items": [
+      {
+        "id": "default-music",
+        "mode": "music",
+        "name": "Default Music",
+        "tracking_enabled": false
+      },
+      {
+        "id": "default-games",
+        "mode": "games",
+        "name": "Default Games",
+        "tracking_enabled": true
+      }
+    ]
+  },
+  "schema_version": 2
 }

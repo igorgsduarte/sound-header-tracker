@@ -68,7 +68,7 @@ bool AppStateMachine::send(AppEvent event) {
             break;
 
         case AppState::SafeMode:
-            // Safe mode is terminal unless the user resets (handled above).
+            // Safe mode is read-only until the user resets (handled above).
             break;
     }
 

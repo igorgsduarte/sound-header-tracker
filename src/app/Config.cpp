@@ -10,8 +10,17 @@ namespace sht {
 
 namespace {
 
-ProfileConfig makeDefaultProfile() {
+ProfileConfig makeDefaultMusicProfile() {
     return ProfileConfig{};
+}
+
+ProfileConfig makeDefaultGamesProfile() {
+    ProfileConfig profile;
+    profile.id = "default-games";
+    profile.name = "Default Games";
+    profile.mode = "games";
+    profile.trackingEnabled = true;
+    return profile;
 }
 
 json objectOrEmpty(const json& value) {
@@ -20,13 +29,14 @@ json objectOrEmpty(const json& value) {
 
 void ensureProfiles(AppConfig& config, ValidationReport& report) {
     if (config.profiles.empty()) {
-        config.profiles.push_back(makeDefaultProfile());
+        config.profiles.push_back(makeDefaultMusicProfile());
+        config.profiles.push_back(makeDefaultGamesProfile());
         report.add({
             "profiles.default-created",
             "config",
             ValidationStatus::Warning,
             ValidationSeverity::Warning,
-            "No profiles were defined; created the default Games profile in memory.",
+            "No profiles were defined; created default Music and Games profiles in memory.",
             "Phase 1 prepares profile persistence, but the current runtime still needs one active profile placeholder.",
             "Add a profile entry under profiles.items or save the migrated config layout.",
         });
@@ -171,7 +181,8 @@ AppConfig loadVersionedLayout(const json& root, ValidationReport& report) {
 
 AppConfig makeDefaultConfig() {
     AppConfig config;
-    config.profiles.push_back(makeDefaultProfile());
+    config.profiles.push_back(makeDefaultMusicProfile());
+    config.profiles.push_back(makeDefaultGamesProfile());
     return config;
 }
 
@@ -188,7 +199,7 @@ ConfigLoadResult loadAppConfig(const std::string& path) {
             ValidationSeverity::Warning,
             "Config file not found; using built-in defaults.",
             "Path '" + path + "' could not be opened.",
-            "Create the config file or pass a valid path on the command line.",
+            "Create config/config.json or complete the setup flow from the graphical shell.",
         });
         ensureProfiles(result.config, result.report);
         return result;

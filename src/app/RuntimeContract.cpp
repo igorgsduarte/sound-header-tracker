@@ -38,14 +38,14 @@ const std::vector<RuntimeContractItem>& runtimeContract() {
             ContractRequirement::Optional,
             "DeviceManager",
             "Selects the capture device; -1 resolves to the PortAudio default input device.",
-            "Validated before stream open so CLI and future GUI get actionable failures.",
+            "Validated before stream open so the GUI can surface actionable failures.",
         },
         {
             "engine.audio.output_device",
             ContractRequirement::Optional,
             "DeviceManager",
             "Selects the playback device; -1 resolves to the PortAudio default output device.",
-            "Validated before stream open so CLI and future GUI get actionable failures.",
+            "Validated before stream open so the GUI can surface actionable failures.",
         },
         {
             "engine.audio.input_channels",
@@ -85,9 +85,9 @@ const std::vector<RuntimeContractItem>& runtimeContract() {
         {
             "app.debug_logging",
             ContractRequirement::Optional,
-            "CLI shell",
-            "Enables periodic runtime diagnostics on stderr while the engine runs.",
-            "Kept outside the engine section so GUI and CLI preferences can evolve independently.",
+            "Desktop shell diagnostics",
+            "Enables runtime diagnostics for debugging the graphical shell and engine state.",
+            "Kept outside the engine section so product diagnostics stay configurable without changing audio behavior.",
         },
         {
             "app.windows.preferred_gui_stack",

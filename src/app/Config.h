@@ -16,7 +16,7 @@ struct EngineConfig {
     int         trackerPort = 4242;
     int         inputDevice = -1;
     int         outputDevice = -1;
-    int         inputChannels = 8;
+    int         inputChannels = 1;
     int         outputChannels = 2;
     std::string hrtfPath;
 };
@@ -27,17 +27,17 @@ struct AppPreferences {
 };
 
 struct ProfileConfig {
-    std::string id = "default-games";
-    std::string name = "Default Games";
-    std::string mode = "games";
-    bool        trackingEnabled = true;
+    std::string id = "default-music";
+    std::string name = "Default Music";
+    std::string mode = "music";
+    bool        trackingEnabled = false;
 };
 
 struct AppConfig {
     int                     schemaVersion = kCurrentConfigSchemaVersion;
     EngineConfig            engine;
     AppPreferences          app;
-    std::string             activeProfileId = "default-games";
+    std::string             activeProfileId = "default-music";
     std::vector<ProfileConfig> profiles;
 };
 

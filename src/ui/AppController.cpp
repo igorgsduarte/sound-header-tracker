@@ -200,14 +200,6 @@ std::vector<AudioDeviceInfo> AppController::listDevices() const {
     return deviceMgr_.devices();
 }
 
-void AppController::openTerminalWithCommand(const std::string& command) {
-    if (command.empty()) return;
-    std::fprintf(stderr,
-                 "[AppController] External command launch is disabled in GUI-first mode. "
-                 "Copy and run manually: %s\n",
-                 command.c_str());
-}
-
 // ─────────────────────────────────────────────────────────────────────────────
 // IAppServices: spatial radar visualization
 // ─────────────────────────────────────────────────────────────────────────────
@@ -268,6 +260,13 @@ void AppController::applyConfigDelta(int               inputDevice,
         activeProfile_->tracker.host       = trackerHost;
         activeProfile_->tracker.port       = trackerPort;
         activeProfile_->tracker.enabled    = trackingEnabled;
+    }
+
+    for (auto& profile : config_.profiles) {
+        if (profile.id == config_.activeProfileId) {
+            profile.trackingEnabled = trackingEnabled;
+            break;
+        }
     }
 }
 

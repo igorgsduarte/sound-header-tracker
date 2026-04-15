@@ -46,7 +46,7 @@ bool MusicModePipeline::prepare(const AppProfile& profile, DeviceManager& /*devM
     audioCfg.bufferSize     = static_cast<std::size_t>(profile.audio.bufferSize);
     audioCfg.inputDevice    = profile.audio.inputDevice;
     audioCfg.outputDevice   = profile.audio.outputDevice;
-    audioCfg.inputChannels  = profile.audio.inputChannels;  // 2 for Music mode
+    audioCfg.inputChannels  = profile.audio.inputChannels;  // 1 or 2 for Music mode
     audioCfg.outputChannels = profile.audio.outputChannels;
     audioCfg.engineMode     = AudioEngineMode::StereoBinaural;
 

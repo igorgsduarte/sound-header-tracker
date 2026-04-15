@@ -5,10 +5,7 @@
 namespace sht {
 
 struct BootstrapOptions {
-    std::string configPath = "../config/config.json";
-    bool validateOnly = false;
-    bool describeRuntime = false;
-    bool guiFirst = false;
+    std::string configPath;
 };
 
 int runBootstrap(const BootstrapOptions& options);

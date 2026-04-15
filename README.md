@@ -55,7 +55,7 @@ make deps
 # 2. Build
 make build
 
-# 3. Run (edit config/config.json first)
+# 3. Launch the graphical app
 make run
 ```
 
@@ -118,6 +118,7 @@ cmake --build build --config Release
 make build          # Release build
 make build-debug    # Debug build with symbols
 make test           # Build + run unit tests
+make run            # Launch the graphical shell
 make clean          # Remove build directory
 ```
 
@@ -203,7 +204,7 @@ sound-header-tracker/
 │   ├── pipeline/
 │   │   ├── GameModePipeline.{h,cpp}
 │   │   └── MusicModePipeline.{h,cpp}
-│   ├── ui/                           — presenter layer (MVP, headless)
+│   ├── ui/                           — Win32 shell + presenter layer
 │   └── util/
 │       ├── LockFreeQueue.h           — SPSC ring buffer
 │       ├── Orientation.h             — yaw/pitch/roll struct
@@ -227,7 +228,7 @@ Edit `config/config.json` before running:
       "buffer_size": 64,
       "input_device": -1,
       "output_device": -1,
-      "input_channels": 8,
+      "input_channels": 1,
       "output_channels": 2
     },
     "tracking": {
@@ -242,8 +243,14 @@ Edit `config/config.json` before running:
     "debug_logging": false
   },
   "profiles": {
-    "active_profile_id": "default-games",
+    "active_profile_id": "default-music",
     "items": [
+      {
+        "id": "default-music",
+        "name": "Default Music",
+        "mode": "music",
+        "tracking_enabled": false
+      },
       {
         "id": "default-games",
         "name": "Default Games",
@@ -261,6 +268,7 @@ Edit `config/config.json` before running:
 | `engine.audio.buffer_size` | Buffer size in samples (`1..512`; 64 recommended). |
 | `engine.audio.input_device` | PortAudio input device index (`-1` = default). |
 | `engine.audio.output_device` | PortAudio output device index (`-1` = default). |
+| `engine.audio.input_channels` | Input channel count. Use `1` or `2` for Music mode on typical devices; Games mode requires `8` (7.1 input). |
 | `engine.tracking.host` | UDP bind address for the OpenTrack listener. |
 | `engine.tracking.port` | UDP port OpenTrack sends orientation packets to. |
 | `engine.hrtf.path` | Path to a CIPIC directory or SOFA file (empty = synthetic HRTF). |
@@ -274,24 +282,18 @@ Legacy flat configs are accepted and migrated in memory on load.
 
 ```bash
 # Normal startup
-./build/sht config/config.json
-
-# Validate config without opening the audio stream
-./build/sht --validate-only config/config.json
-
-# Print the runtime contract
-./build/sht --describe-runtime
+./build/sht
 ```
 
-On startup the engine will:
+On startup the graphical shell will:
 
 1. Enumerate available audio devices
 2. Validate runtime limits and device compatibility
-3. Start the OpenTrack UDP listener
-4. Open the PortAudio stream
-5. Process audio in real-time
+3. Open guided setup if blocking issues are found
+4. Show the dashboard when the environment is ready
+5. Start audio processing only after the user enables it from the GUI
 
-Press **Ctrl-C** to shut down cleanly.
+Close the application window to shut down cleanly.
 
 ---
 

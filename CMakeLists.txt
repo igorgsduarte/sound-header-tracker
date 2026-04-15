@@ -190,28 +190,28 @@ else()
     add_executable(sht src/main.cpp)
 endif()
 
+if(WIN32)
+    target_sources(sht PRIVATE src/ui/Win32AppShell.cpp)
+endif()
+
 target_link_libraries(sht
     PRIVATE
         sht_lib
         portaudio
 )
 
+if(WIN32)
+    target_link_libraries(sht PRIVATE user32 gdi32)
+endif()
+
 target_compile_options(sht PRIVATE
     $<$<CXX_COMPILER_ID:GNU,Clang,AppleClang>:-Wall -Wextra>
     $<$<CXX_COMPILER_ID:MSVC>:/W4>
 )
 
-# CLI executable kept for debugging and automation
-add_executable(sht-cli src/main_cli.cpp)
-target_link_libraries(sht-cli
-    PRIVATE
-        sht_lib
-        portaudio
-)
-target_compile_options(sht-cli PRIVATE
-    $<$<CXX_COMPILER_ID:GNU,Clang,AppleClang>:-Wall -Wextra>
-    $<$<CXX_COMPILER_ID:MSVC>:/W4>
-)
+if(WIN32)
+    target_link_options(sht PRIVATE /ENTRY:mainCRTStartup)
+endif()
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Tests

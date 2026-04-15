@@ -1,174 +1,139 @@
 #include "app/Bootstrap.h"
 
 #include "app/Config.h"
-#include "app/OperatingMode.h"
-#include "app/RuntimeContract.h"
 #include "app/Validation.h"
-#include "ui/AppController.h"
-#include "ui/AppStateMachine.h"
-#include "ui/SetupWizardPresenter.h"
-#include "ui/SplashPresenter.h"
+#ifdef _WIN32
+#include "ui/Win32AppShell.h"
+#endif
 
-#include <atomic>
-#include <chrono>
 #include <cstdio>
-#include <thread>
+#include <filesystem>
+#include <string>
 
-namespace {
-std::atomic<bool> gRunning{true};
-}
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#endif
 
 namespace sht {
 
 namespace {
 
-void renderSplash(const SplashViewModel& vm) {
-    if (vm.isValidating) {
-        std::fprintf(stderr, "[splash] checking... %.0f%%\n", vm.progress * 100.0f);
-        return;
+std::string formatValidationReport(const ValidationReport& report) {
+    if (report.issues.empty()) {
+        return "No validation issues were reported.";
     }
 
-    std::fprintf(stderr, "\n[splash] %s %s  mode=%s\n",
-                 vm.appName.c_str(),
-                 vm.appVersion.c_str(),
-                 toString(vm.mode));
+    std::string text;
+    for (const auto& issue : report.issues) {
+        text += "[";
+        text += toString(issue.status);
+        text += "] ";
+        text += issue.summary;
+        text += "\n";
+        if (!issue.detail.empty()) {
+            text += "  Detail: ";
+            text += issue.detail;
+            text += "\n";
+        }
+        if (!issue.remediation.empty()) {
+            text += "  Fix: ";
+            text += issue.remediation;
+            text += "\n";
+        }
+        text += "\n";
+    }
+    return text;
+}
 
-    for (const auto& check : vm.checks) {
-        const char* tag =
-            check.status == ValidationStatus::Passed  ? "[pass]" :
-            check.status == ValidationStatus::Warning ? "[warn]" : "[fail]";
-        std::fprintf(stderr, "  %s  %s\n", tag, check.label.c_str());
-        if (!check.detail.empty())
-            std::fprintf(stderr, "         detail: %s\n", check.detail.c_str());
-        if (!check.remediation.empty() && check.isBlocking())
-            std::fprintf(stderr, "         fix:    %s\n", check.remediation.c_str());
+std::filesystem::path moduleDirectory() {
+#ifdef _WIN32
+    char buffer[MAX_PATH];
+    const DWORD length = GetModuleFileNameA(nullptr, buffer, MAX_PATH);
+    if (length == 0 || length >= MAX_PATH) {
+        return std::filesystem::current_path();
+    }
+    return std::filesystem::path(std::string(buffer, length)).parent_path();
+#else
+    return std::filesystem::current_path();
+#endif
+}
+
+std::string toPreferredString(const std::filesystem::path& path) {
+    return path.lexically_normal().make_preferred().string();
+}
+
+#ifdef _WIN32
+void showStartupErrorDialog(const ValidationReport& report) {
+    const std::string body =
+        "SHT could not start the graphical interface because the configuration is invalid.\n\n" +
+        formatValidationReport(report);
+    MessageBoxA(nullptr, body.c_str(), "SHT startup failed", MB_OK | MB_ICONERROR);
+}
+#endif
+
+std::string resolveConfigPath(const std::string& explicitPath) {
+    if (!explicitPath.empty()) {
+        return explicitPath;
     }
 
-    std::fprintf(stderr, "  --> %s\n\n", vm.statusMessage.c_str());
+    namespace fs = std::filesystem;
+    const fs::path cwd = fs::current_path();
+    const fs::path exeDir = moduleDirectory();
+
+    const fs::path candidates[] = {
+        cwd / "config" / "config.json",
+        cwd / ".." / "config" / "config.json",
+        exeDir / "config" / "config.json",
+        exeDir / ".." / "config" / "config.json",
+        exeDir / ".." / ".." / "config" / "config.json",
+        exeDir / ".." / ".." / ".." / "config" / "config.json",
+    };
+
+    for (const auto& candidate : candidates) {
+        std::error_code ec;
+        if (fs::exists(candidate, ec) && !ec) {
+            return toPreferredString(candidate);
+        }
+    }
+
+    for (const auto& candidate : candidates) {
+        std::error_code ec;
+        if (fs::exists(candidate.parent_path(), ec) && !ec) {
+            return toPreferredString(candidate);
+        }
+    }
+
+    return toPreferredString(cwd / "config" / "config.json");
 }
 
 } // namespace
 
 int runBootstrap(const BootstrapOptions& options) {
-    gRunning.store(true, std::memory_order_release);
-    if (options.describeRuntime) {
-        printRuntimeContract(stdout);
-        return 0;
-    }
-
-    const ConfigLoadResult configResult = loadAppConfig(options.configPath);
+    const std::string configPath = resolveConfigPath(options.configPath);
+    const ConfigLoadResult configResult = loadAppConfig(configPath);
     if (configResult.report.hasBlockingIssues()) {
-        if (!options.guiFirst) {
-            printValidationReport(configResult.report);
-        }
+#ifdef _WIN32
+        showStartupErrorDialog(configResult.report);
+#else
+        printValidationReport(configResult.report);
+#endif
         return 1;
     }
 
-    AppStateMachine sm;
-    AppController ctrl(sm, configResult.config, options.configPath);
-
-    if (!options.guiFirst && configResult.config.app.debugLogging) {
-        sm.onStateChange([](AppState from, AppState to, AppEvent event) {
-            std::fprintf(stderr, "[app] %s -> %s  (event: %s)\n",
-                         toString(from), toString(to), toString(event));
-        });
+#ifdef _WIN32
+    return runWin32AppShell(configResult.config, configPath, configResult.report);
+#else
+    std::fprintf(stderr, "SHT now requires the graphical shell, which is currently implemented for Windows builds.\n");
+    if (!configResult.report.issues.empty()) {
+        printValidationReport(configResult.report);
     }
-
-    if (!ctrl.initialise()) {
-        if (!options.guiFirst) std::fprintf(stderr, "[main] Initialisation failed\n");
-        return 1;
-    }
-
-    ctrl.loadStartupProfile();
-
-    const auto profileOpt = ctrl.activeProfile();
-    if (!profileOpt.has_value()) {
-        if (!options.guiFirst) std::fprintf(stderr, "[main] No active profile\n");
-        return 1;
-    }
-    const OperatingMode mode = profileOpt->mode;
-
-    if (options.validateOnly) {
-        ValidationReport vr = configResult.report;
-        appendValidationReport(vr, ctrl.validateForMode(mode));
-        if (!options.guiFirst) {
-            printValidationReport(vr);
-            if (!vr.hasBlockingIssues()) {
-                std::fprintf(stderr, "[main] Startup validation passed\n");
-            }
-        }
-        return vr.hasBlockingIssues() ? 1 : 0;
-    }
-
-    SplashPresenter splash(sm, configResult.config, ctrl.deviceManager());
-    if (!options.guiFirst) {
-        splash.onViewModelChanged([](const SplashViewModel& vm) { renderSplash(vm); });
-    }
-    splash.runValidation(mode);
-
-    switch (sm.currentState()) {
-        case AppState::Dashboard: {
-            // GUI-first: leave the engine stopped; the user activates it via the
-            // processing toggle button in the dashboard.
-            // CLI: auto-start for backward-compatible automation/scripting.
-            if (!options.guiFirst) {
-                if (!ctrl.startPipeline()) {
-                    std::fprintf(stderr, "[main] Pipeline start failed\n");
-                    return 1;
-                }
-                std::fprintf(stderr, "[main] SHT running.  Press Ctrl-C to stop.\n");
-            }
-
-            const bool debugLog = configResult.config.app.debugLogging && !options.guiFirst;
-            while (gRunning.load(std::memory_order_acquire)) {
-                std::this_thread::sleep_for(std::chrono::milliseconds(100));
-                if (debugLog) {
-                    const PipelineStatus ps = ctrl.pipelineStatus();
-                    std::fprintf(stderr,
-                                 "[diag] mode=%s  running=%s  tracker=%s  callback=%.3f ms\n",
-                                 toString(mode),
-                                 ps.running ? "yes" : "no",
-                                 ps.trackerActive ? "active" : "off",
-                                 ps.lastCallbackMs);
-                }
-                if (options.guiFirst) break;
-            }
-            ctrl.stopPipeline();
-            return 0;
-        }
-
-        case AppState::GuidedSetup: {
-            SetupWizardPresenter wizard(sm, configResult.config, ctrl.deviceManager(), mode);
-            (void)wizard;
-
-            const ValidationReport& vr = splash.hasLastReport()
-                ? splash.lastReport()
-                : ctrl.validateForMode(mode);
-            if (!options.guiFirst) {
-                printValidationReport(vr);
-                std::fprintf(stderr,
-                    "[main] Setup required — fix the issues above, then re-run.\n"
-                    "       Config: %s\n",
-                    options.configPath.c_str());
-            }
-            return 1;
-        }
-
-        case AppState::SafeMode:
-            if (!options.guiFirst) std::fprintf(stderr, "[main] Safe mode — cannot start the pipeline.\n");
-            return 1;
-
-        default:
-            if (!options.guiFirst) {
-                std::fprintf(stderr, "[main] Unexpected state after validation: %s\n",
-                             toString(sm.currentState()));
-            }
-            return 1;
-    }
+    return 1;
+#endif
 }
 
 void requestBootstrapStop() noexcept {
-    gRunning.store(false, std::memory_order_release);
+    // The GUI shell owns shutdown through the native window lifecycle.
 }
 
 } // namespace sht

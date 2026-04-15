@@ -53,11 +53,6 @@ public:
     // Device enumeration
     [[nodiscard]] virtual std::vector<AudioDeviceInfo> listDevices() const = 0;
 
-    // Open the native terminal (Terminal.app on macOS, PowerShell on Windows)
-    // with the given command pre-filled so the user can inspect and run it.
-    // No-ops if command is empty.
-    virtual void openTerminalWithCommand(const std::string& command) = 0;
-
     // ── Spatial Radar Visualization ──────────────────────────────────────────
     // Query spatial data for UI visualization (lightweight snapshot).
     // Returns head orientation, sound source positions, and enable state.

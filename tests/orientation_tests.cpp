@@ -358,6 +358,20 @@ static void test_versioned_config_loading() {
     std::filesystem::remove(path);
 }
 
+static void test_default_config_prefers_music_profile() {
+    const AppConfig config = makeDefaultConfig();
+
+    EXPECT_TRUE(config.engine.inputChannels == 1);
+    EXPECT_TRUE(config.activeProfileId == "default-music");
+    EXPECT_TRUE(config.profiles.size() == 2);
+    EXPECT_TRUE(config.profiles.front().id == "default-music");
+    EXPECT_TRUE(config.profiles.front().mode == "music");
+    EXPECT_TRUE(!config.profiles.front().trackingEnabled);
+    EXPECT_TRUE(config.profiles[1].id == "default-games");
+    EXPECT_TRUE(config.profiles[1].mode == "games");
+    EXPECT_TRUE(config.profiles[1].trackingEnabled);
+}
+
 static void test_runtime_contract_contains_phase_one_items() {
     const auto& contract = runtimeContract();
     EXPECT_TRUE(contract.size() >= 10);
@@ -636,6 +650,7 @@ int main() {
     test_binaural_renderer();
     test_legacy_config_migration();
     test_versioned_config_loading();
+    test_default_config_prefers_music_profile();
     test_runtime_contract_contains_phase_one_items();
 
     // Phase 2 — operating modes, profiles, presets, pipelines
