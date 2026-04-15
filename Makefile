@@ -5,10 +5,15 @@
 BUILD_DIR   := build
 CMAKE_FLAGS := -DCMAKE_BUILD_TYPE=Release
 
+# Optional: vcpkg toolchain file for Windows builds
+# Set VCPKG_ROOT environment variable or pass VCPKG_TOOLCHAIN on command line
+VCPKG_TOOLCHAIN ?= $(VCPKG_ROOT)/scripts/buildsystems/vcpkg.cmake
+
 # Detect OS
 OS := $(shell uname -s 2>/dev/null || echo Windows)
 
-.PHONY: all build test clean run deps deps-linux deps-macos deps-windows help
+.PHONY: all build test clean run deps deps-linux deps-macos deps-windows help \
+        package package-windows-installer
 
 all: build
 
@@ -64,6 +69,10 @@ deps-windows:
 	@echo "    cmake -B build -DCMAKE_TOOLCHAIN_FILE=<vcpkg>/scripts/buildsystems/vcpkg.cmake"
 	@echo "    cmake --build build --config Release"
 	@echo ""
+	@echo "    For Windows installer packaging, also install NSIS:"
+	@echo "    https://nsis.sourceforge.io/Download"
+	@echo "    Then run: make package-windows-installer VCPKG_TOOLCHAIN=<vcpkg>/scripts/buildsystems/vcpkg.cmake"
+	@echo ""
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Build
@@ -110,6 +119,40 @@ describe: build
 ## clean: Remove the build directory
 clean:
 	rm -rf $(BUILD_DIR)
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Packaging
+# ─────────────────────────────────────────────────────────────────────────────
+
+## package: Build installer for the current OS (Windows only for now)
+package:
+ifeq ($(OS), Windows)
+	@$(MAKE) package-windows-installer
+else
+	@echo ">>> Packaging is currently only supported on Windows."
+	@echo "    Use 'make package-windows-installer' on a Windows system."
+endif
+
+## package-windows-installer: Build Windows NSIS installer
+package-windows-installer:
+	@echo ">>> Building Windows installer..."
+	@if [ -n "$(VCPKG_ROOT)" ] || [ -n "$(VCPKG_TOOLCHAIN)" ]; then \
+		if [ -f "$(VCPKG_TOOLCHAIN)" ]; then \
+			echo "    Using vcpkg toolchain: $(VCPKG_TOOLCHAIN)"; \
+			cmake -B $(BUILD_DIR) $(CMAKE_FLAGS) -DCMAKE_TOOLCHAIN_FILE="$(VCPKG_TOOLCHAIN)"; \
+		else \
+			echo "    Warning: VCPKG_TOOLCHAIN not found, building without vcpkg"; \
+			cmake -B $(BUILD_DIR) $(CMAKE_FLAGS); \
+		fi; \
+	else \
+		cmake -B $(BUILD_DIR) $(CMAKE_FLAGS); \
+	fi
+	cmake --build $(BUILD_DIR) --config Release --parallel
+	cd $(BUILD_DIR) && cpack -G NSIS -C Release
+	@echo ""
+	@echo ">>> Installer created in $(BUILD_DIR)/"
+	@echo "    Look for: SHT-*-win64-setup.exe"
+	@echo ""
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Help
