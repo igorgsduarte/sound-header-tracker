@@ -57,6 +57,9 @@ bool SplashPresenter::runValidationAsync(OperatingMode mode) {
     if (validationRunning_.exchange(true, std::memory_order_acq_rel)) {
         return false;
     }
+    if (asyncTask_.valid()) {
+        asyncTask_.wait();
+    }
     asyncTask_ = std::async(std::launch::async, [this, mode] {
         vm_            = SplashViewModel{};
         vm_.mode       = mode;

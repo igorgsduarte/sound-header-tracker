@@ -49,4 +49,3 @@ int main(int argc, char* argv[]) {
     const sht::BootstrapOptions options = parseArgs(argc, argv);
     return sht::runBootstrap(options);
 }
-

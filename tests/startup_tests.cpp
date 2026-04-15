@@ -73,4 +73,3 @@ int main() {
                  gTestsPassed, gTestsFailed);
     return gTestsFailed == 0 ? 0 : 1;
 }
-
