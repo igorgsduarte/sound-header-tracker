@@ -2,7 +2,7 @@
 #include <algorithm>
 #include <cstring>
 #include <cmath>
-#include <cassert>
+#include <cstdio>
 
 namespace sht {
 
@@ -14,7 +14,28 @@ namespace sht {
 // layer on top without changing the interface.
 // ─────────────────────────────────────────────────────────────────────────────
 
+// Maximum extended buffer size for stack allocation in convolveTimeDomain.
+// This must accommodate: overlap length (irLen - 1) + block size.
+static constexpr std::size_t kMaxExtended = 4096;
+
 void Convolution::prepare(const float* ir, std::size_t irLen, std::size_t blockSize) {
+    // Validate that the combined buffer size won't exceed our stack limit.
+    // Extended buffer needs: (irLen - 1) + blockSize samples.
+    const std::size_t requiredSize = (irLen > 0 ? irLen - 1 : 0) + blockSize;
+    if (requiredSize > kMaxExtended) {
+        std::fprintf(stderr,
+                     "[Convolution] prepare() failed: IR length (%zu) + block size (%zu) "
+                     "exceeds maximum extended buffer size (%zu)\n",
+                     irLen, blockSize, kMaxExtended);
+        // Fall back to safe empty state
+        blockSize_ = 0;
+        irLen_ = 0;
+        fftSize_ = 0;
+        ir_.clear();
+        overlap_.clear();
+        return;
+    }
+
     blockSize_ = blockSize;
     irLen_     = irLen;
 
@@ -54,12 +75,22 @@ void Convolution::convolveTimeDomain(const float* input, float* output, std::siz
 
     // Build extended input: [overlap | input]
     // We operate on a local stack array to avoid heap allocation.
-    // Maximum expected buffer: 512 samples IR + 64 block = 576.  We use a
-    // conservative upper bound of 4096 to handle longer IRs.
-    constexpr std::size_t kMaxExtended = 4096;
-    float extended[kMaxExtended];
     const std::size_t extLen = ovLen + n;
-    assert(extLen <= kMaxExtended);
+
+    // Runtime safety check to prevent stack buffer overflow.
+    // This should not happen if prepare() was called correctly, but we guard
+    // against it to ensure safety in Release builds where asserts are disabled.
+    if (extLen > kMaxExtended) {
+        std::fprintf(stderr,
+                     "[Convolution] convolve() buffer overflow prevented: "
+                     "extended length %zu exceeds limit %zu\n",
+                     extLen, kMaxExtended);
+        // Output silence to prevent undefined behavior
+        std::memset(output, 0, n * sizeof(float));
+        return;
+    }
+
+    float extended[kMaxExtended];
 
     std::memcpy(extended,         overlap_.data(), ovLen * sizeof(float));
     std::memcpy(extended + ovLen, input,           n     * sizeof(float));

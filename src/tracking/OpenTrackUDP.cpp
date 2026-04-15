@@ -3,6 +3,8 @@
 #include <cstring>
 #include <cstdio>
 #include <cerrno>
+#include <cmath>
+#include <limits>
 
 #ifdef _WIN32
 #  define WIN32_LEAN_AND_MEAN
@@ -22,6 +24,27 @@ using socklen_t = int;
 namespace sht {
 
 namespace {
+
+// Valid orientation ranges (degrees) to prevent malicious or corrupted data.
+// These limits are generous to accommodate various tracking systems.
+constexpr float kMaxYawDeg   = 360.0f;
+constexpr float kMaxPitchDeg = 180.0f;
+constexpr float kMaxRollDeg  = 180.0f;
+
+// Validate that an orientation value is within acceptable bounds and is not NaN/Inf.
+[[nodiscard]] bool isValidOrientation(float yaw, float pitch, float roll) noexcept {
+    // Check for NaN or Inf
+    if (!std::isfinite(yaw) || !std::isfinite(pitch) || !std::isfinite(roll)) {
+        return false;
+    }
+    // Check reasonable bounds
+    if (std::abs(yaw) > kMaxYawDeg ||
+        std::abs(pitch) > kMaxPitchDeg ||
+        std::abs(roll) > kMaxRollDeg) {
+        return false;
+    }
+    return true;
+}
 
 bool resolveBindHost(const std::string& host, sockaddr_in& addr) {
     addr = {};
@@ -66,10 +89,13 @@ bool OpenTrackUDP::start(const std::string& host, uint16_t port) {
         std::fprintf(stderr, "[OpenTrack] WSAStartup failed\n");
         return false;
     }
+    wsaInitialized_ = true;
+
     SOCKET s = ::socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
     if (s == INVALID_SOCKET) {
         std::fprintf(stderr, "[OpenTrack] socket() failed\n");
         WSACleanup();
+        wsaInitialized_ = false;
         return false;
     }
     sock_ = static_cast<SocketType>(s);
@@ -99,6 +125,7 @@ bool OpenTrackUDP::start(const std::string& host, uint16_t port) {
         sock_ = kInvalidSocket;
 #ifdef _WIN32
         WSACleanup();
+        wsaInitialized_ = false;
 #endif
         return false;
     }
@@ -111,6 +138,7 @@ bool OpenTrackUDP::start(const std::string& host, uint16_t port) {
         closeSocket(sock_);
         sock_ = kInvalidSocket;
         WSACleanup();
+        wsaInitialized_ = false;
         return false;
     }
     // Set receive timeout 100 ms so thread can check running_ flag
@@ -143,7 +171,11 @@ void OpenTrackUDP::stop() {
     sock_ = kInvalidSocket;
     if (thread_.joinable()) thread_.join();
 #ifdef _WIN32
-    WSACleanup();
+    // Only call WSACleanup if WSAStartup was successfully called
+    if (wsaInitialized_) {
+        WSACleanup();
+        wsaInitialized_ = false;
+    }
 #endif
 }
 
@@ -191,14 +223,25 @@ void OpenTrackUDP::listenerLoop() {
         // OpenTrack protocol: "yaw,pitch,roll\n" (values in degrees)
         float y = 0.0f, p = 0.0f, rl = 0.0f;
         if (std::sscanf(buf, "%f,%f,%f", &y, &p, &rl) == 3) {
-            // Seqlock-style atomic write (odd generation while updating)
-            uint32_t gen = orientationState_.generation.load(std::memory_order_relaxed);
-            orientationState_.generation.store(gen + 1u, std::memory_order_release);
+            // Validate input ranges to prevent malicious or corrupted data
+            if (!isValidOrientation(y, p, rl)) {
+                // Silently discard invalid packets
+                continue;
+            }
+
+            // Seqlock-style atomic write (odd generation while updating).
+            // Use fetch_add for atomic increment to prevent race conditions
+            // where another thread could see a stale generation value.
+            (void)orientationState_.generation.fetch_add(1u, std::memory_order_release);
+            // Generation is now odd (writer in progress)
+
             orientationState_.yaw.store(y,  std::memory_order_relaxed);
             orientationState_.pitch.store(p, std::memory_order_relaxed);
             orientationState_.roll.store(rl, std::memory_order_relaxed);
+
             std::atomic_thread_fence(std::memory_order_release);
-            orientationState_.generation.store(gen + 2u, std::memory_order_release);
+            // Increment again to make generation even (write complete)
+            orientationState_.generation.fetch_add(1u, std::memory_order_release);
         }
     }
 }
