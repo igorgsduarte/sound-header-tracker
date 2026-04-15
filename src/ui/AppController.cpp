@@ -7,7 +7,6 @@
 #include <nlohmann/json.hpp>
 
 #include <cstdio>
-#include <cstdlib>
 #include <fstream>
 #include <string>
 
@@ -182,40 +181,10 @@ std::vector<AudioDeviceInfo> AppController::listDevices() const {
 
 void AppController::openTerminalWithCommand(const std::string& command) {
     if (command.empty()) return;
-
-#if defined(_WIN32)
-    // Open PowerShell with the command pre-filled so the user can review and run it.
-    const std::string escaped = [&] {
-        std::string s;
-        s.reserve(command.size());
-        for (char c : command) {
-            if (c == '"')  s += "\\\"";
-            else           s += c;
-        }
-        return s;
-    }();
-    const std::string cmd = "powershell.exe -NoExit -Command \"" + escaped + "\"";
-    std::system(cmd.c_str());
-#elif defined(__APPLE__)
-    // Open Terminal.app with the command pre-filled using AppleScript.
-    const std::string escaped = [&] {
-        std::string s;
-        s.reserve(command.size());
-        for (char c : command) {
-            if (c == '\'') s += "\\'";
-            else           s += c;
-        }
-        return s;
-    }();
-    const std::string cmd =
-        "osascript -e 'tell application \"Terminal\" to do script \"" + escaped + "\"' "
-        "-e 'tell application \"Terminal\" to activate'";
-    std::system(cmd.c_str());
-#else
-    // Generic fallback: try xterm.
-    const std::string cmd = "xterm -e '" + command + "' &";
-    std::system(cmd.c_str());
-#endif
+    std::fprintf(stderr,
+                 "[AppController] External command launch is disabled in GUI-first mode. "
+                 "Copy and run manually: %s\n",
+                 command.c_str());
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

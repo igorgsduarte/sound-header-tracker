@@ -1,5 +1,6 @@
 #include "ui/SettingsPresenter.h"
 
+#include "audio/Ambisonics.h"
 #include "audio/DeviceManager.h"
 
 #include <filesystem>
@@ -125,13 +126,13 @@ ValidationReport SettingsPresenter::validate() const {
 
     const auto& ar = vm_.audioRouting;
 
-    if (ar.bufferSize < 16 || ar.bufferSize > 4096) {
+    if (ar.bufferSize < 16 || ar.bufferSize > static_cast<int>(kMaxBlockSize)) {
         report.add({
             "settings.buffer-size", "audio",
             ValidationStatus::Failed, ValidationSeverity::Error,
             "Buffer size out of range",
-            "Buffer size must be between 16 and 4096 samples.",
-            "Set buffer_size to a value between 16 and 4096."
+            "Buffer size must be between 16 and " + std::to_string(kMaxBlockSize) + " samples.",
+            "Set buffer_size to a value between 16 and " + std::to_string(kMaxBlockSize) + "."
         });
     }
 

@@ -57,7 +57,8 @@ public:
     DevicePickerPresenter(const DeviceManager& deviceManager,
                           OperatingMode        mode,
                           int                  currentInputIndex,
-                          int                  currentOutputIndex);
+                          int                  currentOutputIndex,
+                          double               currentSampleRate = 48000.0);
 
     void onViewModelChanged(ViewModelChanged cb) { onChange_ = std::move(cb); }
     void onSelectionApplied(SelectionApplied cb) { onApply_  = std::move(cb); }
@@ -86,6 +87,7 @@ public:
 
 private:
     const DeviceManager& deviceMgr_;
+    double sampleRate_ = 48000.0;
     DevicePickerViewModel vm_;
     ViewModelChanged onChange_;
     SelectionApplied onApply_;

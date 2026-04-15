@@ -91,6 +91,7 @@ endif()
 # Source files
 # ─────────────────────────────────────────────────────────────────────────────
 set(SHT_SOURCES
+    src/app/Bootstrap.cpp
     src/app/Config.cpp
     src/app/DependencyValidator.cpp
     src/app/ModeCapabilities.cpp
@@ -168,9 +169,13 @@ target_compile_options(sht_lib PRIVATE
 )
 
 # ─────────────────────────────────────────────────────────────────────────────
-# Main executable
+# Main executable (GUI-first)
 # ─────────────────────────────────────────────────────────────────────────────
-add_executable(sht src/main.cpp)
+if(WIN32)
+    add_executable(sht WIN32 src/main.cpp)
+else()
+    add_executable(sht src/main.cpp)
+endif()
 
 target_link_libraries(sht
     PRIVATE
@@ -179,6 +184,18 @@ target_link_libraries(sht
 )
 
 target_compile_options(sht PRIVATE
+    $<$<CXX_COMPILER_ID:GNU,Clang,AppleClang>:-Wall -Wextra>
+    $<$<CXX_COMPILER_ID:MSVC>:/W4>
+)
+
+# CLI executable kept for debugging and automation
+add_executable(sht-cli src/main_cli.cpp)
+target_link_libraries(sht-cli
+    PRIVATE
+        sht_lib
+        portaudio
+)
+target_compile_options(sht-cli PRIVATE
     $<$<CXX_COMPILER_ID:GNU,Clang,AppleClang>:-Wall -Wextra>
     $<$<CXX_COMPILER_ID:MSVC>:/W4>
 )
@@ -197,3 +214,11 @@ target_link_libraries(orientation_tests
 )
 
 add_test(NAME orientation_tests COMMAND orientation_tests)
+
+add_executable(startup_tests tests/startup_tests.cpp)
+target_link_libraries(startup_tests
+    PRIVATE
+        sht_lib
+        portaudio
+)
+add_test(NAME startup_tests COMMAND startup_tests)
