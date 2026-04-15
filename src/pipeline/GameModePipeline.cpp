@@ -127,7 +127,7 @@ SpatialRadarViewModel GameModePipeline::spatialSnapshot() const {
     // BL (Back Left):   +150°     BR (Back Right):  -150°
     // SL (Side Left):    +90°     SR (Side Right):   -90°
 
-    // Colors: FL/FR cyan, FC white, BL/BR purple, SL/SR green
+    // Colors: FL/FR cyan, FC white, BL/BR magenta, SL/SR green
     static const struct {
         float azimuth;
         uint32_t color;
