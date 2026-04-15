@@ -14,7 +14,7 @@ endif()
 
 # Option to enable native CPU optimizations.
 # Default: OFF for distributable builds, ON for local development.
-# When OFF, uses portable x86-64-v2 baseline (SSE4.2, POPCNT) for wider compatibility.
+# When OFF, uses portable x86-64-v2 baseline (SSE3, SSSE3, SSE4.1, SSE4.2, POPCNT).
 option(SHT_NATIVE_OPTIMIZATIONS "Enable -march=native for maximum performance on build machine (not portable)" OFF)
 
 # Enable LTO for Release builds

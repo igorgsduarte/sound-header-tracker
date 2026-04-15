@@ -232,7 +232,8 @@ void OpenTrackUDP::listenerLoop() {
             // Seqlock-style atomic write (odd generation while updating).
             // Use fetch_add for atomic increment to prevent race conditions
             // where another thread could see a stale generation value.
-            (void)orientationState_.generation.fetch_add(1u, std::memory_order_release);
+            // First increment uses relaxed ordering since it just signals "write in progress".
+            (void)orientationState_.generation.fetch_add(1u, std::memory_order_relaxed);
             // Generation is now odd (writer in progress)
 
             orientationState_.yaw.store(y,  std::memory_order_relaxed);

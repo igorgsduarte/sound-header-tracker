@@ -21,7 +21,8 @@ struct Orientation {
     }
 
     // DEPRECATED: Use degreesToRadians() instead. This function name is misleading
-    // because it suggests the input is in degrees, but actually converts TO radians.
+    // because while it indicates input is in degrees, it doesn't clearly communicate
+    // that the output is in radians.
     [[nodiscard]] [[deprecated("Use degreesToRadians() instead for clarity")]]
     static Orientation fromDegrees(float yawDeg, float pitchDeg, float rollDeg) noexcept {
         return degreesToRadians(yawDeg, pitchDeg, rollDeg);
