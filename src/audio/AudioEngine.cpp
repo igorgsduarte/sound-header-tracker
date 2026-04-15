@@ -161,15 +161,10 @@ int AudioEngine::onAudio(const float* input, float* output, unsigned long frames
         return paContinue;
     }
 
-    // 1. Read latest predicted orientation (lock-free atomic read)
+    // 1. Read latest orientation directly from tracker (lock-free atomic read)
     Orientation orientation;
     if (tracker_) {
-        Orientation measured = tracker_->getOrientation();
-        if (predictor_) {
-            orientation = predictor_->update(measured);
-        } else {
-            orientation = measured;
-        }
+        orientation = tracker_->getOrientation();
     }
     // StereoBinaural without an attached tracker uses identity orientation (head-locked).
 

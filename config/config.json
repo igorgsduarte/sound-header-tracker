@@ -11,8 +11,7 @@
         },
         "tracking": {
             "host": "127.0.0.1",
-            "port": 4242,
-            "prediction_horizon_ms": 7.0
+            "port": 4242
         },
         "hrtf": {
             "path": ""

@@ -16,7 +16,7 @@ namespace sht {
 // ─────────────────────────────────────────────────────────────────────────────
 enum class SettingsContext {
     AudioRouting,   // Input/output device, sample rate, buffer size, channels.
-    Tracking,       // OpenTrack host/port, prediction, smoothing, enabled toggle.
+    Tracking,       // OpenTrack host/port, smoothing, enabled toggle.
     Music,          // Music-mode specific options (head-locked toggle, etc.).
     Games,          // Games-mode presets defaults, preflight options.
     Diagnostics,    // Debug logging, latency readout, safe-mode trigger.
@@ -55,7 +55,6 @@ struct TrackingSettings {
     bool        enabled             = true;
     std::string host                = "127.0.0.1";
     int         port                = 4242;
-    double      predictionHorizonMs = 7.0;
     bool        isConnected         = false;   // Live status.
 };
 
@@ -122,7 +121,6 @@ public:
     void setTrackerEnabled(bool enabled);
     void setTrackerHost(const std::string& host);
     void setTrackerPort(int port);
-    void setPredictionHorizonMs(double ms);
 
     void setHeadLocked(bool locked);
 

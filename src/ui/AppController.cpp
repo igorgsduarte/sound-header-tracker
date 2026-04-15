@@ -284,7 +284,6 @@ bool AppController::persistConfig() const {
 
     root["engine"]["tracking"]["host"]                = config_.engine.trackerHost;
     root["engine"]["tracking"]["port"]                = config_.engine.trackerPort;
-    root["engine"]["tracking"]["prediction_horizon_ms"] = config_.engine.predictionHorizonMs;
 
     root["engine"]["hrtf"]["path"] = config_.engine.hrtfPath;
 

@@ -35,9 +35,6 @@ bool GameModePipeline::prepare(const AppProfile& profile, DeviceManager& /*devMg
     loadHRTF(profile.audio.hrtfPath, hrtf_);
     engine_.setHRTF(hrtf_);
 
-    predictor_ = MotionPredictor(profile.tracker.predictionHorizonMs);
-    engine_.setPredictor(&predictor_);
-
     if (profile.tracker.enabled) {
         engine_.setTracker(&tracker_);
     }

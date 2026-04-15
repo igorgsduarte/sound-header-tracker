@@ -19,7 +19,7 @@ struct PresetParameters {
     float processingIntensity  = 1.0f;
 
     // ── Games mode ──────────────────────────────────────────────────────────
-    // IIR smoothing applied to raw tracker orientation before the predictor.
+    // IIR smoothing applied to raw tracker orientation.
     // 0.0 = no smoothing (raw); 1.0 = maximum smoothing (very sluggish).
     float smoothingFactor      = 0.0f;
 
@@ -40,7 +40,6 @@ struct Preset {
     std::string      targetGame;    // "" = applies to any game / any source
     std::string      category;      // "competitive" | "comfort" | "reference" | "cinematic" | "default"
     bool             trackingEnabled     = true;
-    double           predictionHorizonMs = 7.0;
     std::string      description;
     PresetParameters params;         // Rendering parameters (F4-M3 / F4-G6)
 };

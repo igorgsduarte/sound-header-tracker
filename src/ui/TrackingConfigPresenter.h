@@ -12,8 +12,8 @@ namespace sht {
 // TrackingConfigPresenter (F4-G3)
 //
 // Drives the head-tracking configuration panel.  Wraps the tracker connection
-// fields from EngineConfig (host, port, prediction horizon) and adds derived
-// display state (isConnected, status message).
+// fields from EngineConfig (host, port) and adds derived display state
+// (isConnected, status message).
 //
 // The presenter is intentionally read-only toward the AppConfig it receives —
 // mutations are staged locally and submitted via save().  This lets the GUI
@@ -25,7 +25,6 @@ struct TrackingConfigViewModel {
     bool        enabled              = false;
     std::string host                 = "127.0.0.1";
     int         port                 = 4242;
-    double      predictionHorizonMs  = 7.0;
     float       smoothingFactor      = 0.15f; // applied post-decode
     float       sensitivityScale     = 1.0f;  // yaw/pitch/roll multiplier
 
@@ -54,7 +53,6 @@ public:
     void setEnabled(bool enabled);
     void setHost(std::string host);
     void setPort(int port);
-    void setPredictionHorizonMs(double ms);
     void setSmoothingFactor(float factor);
     void setSensitivityScale(float scale);
 

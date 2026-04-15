@@ -137,35 +137,6 @@ ValidationReport DependencyValidator::validateStartup(const AppConfig& config,
                 ValidationStatus::Failed,
                 ValidationSeverity::Error));
         }
-
-        if (config.engine.predictionHorizonMs < 0.0) {
-            report.add(makeIssue(
-                "tracking.prediction-horizon",
-                "Prediction horizon cannot be negative.",
-                "engine.tracking.prediction_horizon_ms=" +
-                    std::to_string(config.engine.predictionHorizonMs),
-                "Set engine.tracking.prediction_horizon_ms to zero or a small positive value.",
-                ValidationStatus::Failed,
-                ValidationSeverity::Error));
-        } else if (config.engine.predictionHorizonMs > 20.0) {
-            report.add(makeIssue(
-                "tracking.prediction-horizon-warning",
-                "Prediction horizon is unusually large for a low-latency head tracker.",
-                "engine.tracking.prediction_horizon_ms=" +
-                    std::to_string(config.engine.predictionHorizonMs),
-                "Keep the horizon around 5-10 ms unless you are compensating for a measured pipeline delay.",
-                ValidationStatus::Warning,
-                ValidationSeverity::Warning));
-        }
-    } else if (req.trackingSupported && config.engine.predictionHorizonMs < 0.0) {
-        report.add(makeIssue(
-            "tracking.prediction-horizon",
-            "Prediction horizon cannot be negative.",
-            "engine.tracking.prediction_horizon_ms=" +
-                std::to_string(config.engine.predictionHorizonMs),
-            "Set engine.tracking.prediction_horizon_ms to zero or a small positive value.",
-            ValidationStatus::Failed,
-            ValidationSeverity::Error));
     }
 
     if (config.engine.hrtfPath.empty()) {

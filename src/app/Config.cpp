@@ -96,7 +96,7 @@ AppConfig loadLegacyLayout(const json& root, ValidationReport& report) {
     config.engine.outputDevice = root.value("output_device", config.engine.outputDevice);
     config.engine.inputChannels = root.value("input_channels", config.engine.inputChannels);
     config.engine.outputChannels = root.value("output_channels", config.engine.outputChannels);
-    config.engine.predictionHorizonMs = root.value("prediction_horizon_ms", config.engine.predictionHorizonMs);
+    // prediction_horizon_ms is no longer used - gracefully ignore if present in legacy configs
     config.engine.hrtfPath = root.value("hrtf_path", config.engine.hrtfPath);
     config.app.debugLogging = root.value("debug_logging", config.app.debugLogging);
 
@@ -158,7 +158,7 @@ AppConfig loadVersionedLayout(const json& root, ValidationReport& report) {
     config.engine.outputChannels = audioNode.value("output_channels", config.engine.outputChannels);
     config.engine.trackerHost = trackingNode.value("host", config.engine.trackerHost);
     config.engine.trackerPort = trackingNode.value("port", config.engine.trackerPort);
-    config.engine.predictionHorizonMs = trackingNode.value("prediction_horizon_ms", config.engine.predictionHorizonMs);
+    // prediction_horizon_ms is no longer used - gracefully ignore if present in configs
     config.engine.hrtfPath = hrtfNode.value("path", config.engine.hrtfPath);
     config.app.debugLogging = appNode.value("debug_logging", config.app.debugLogging);
     config.app.preferredGuiStack = windowsNode.value("preferred_gui_stack", config.app.preferredGuiStack);
