@@ -31,7 +31,6 @@ void SettingsPresenter::loadFromConfig() {
 
     vm_.tracking.host                = eng.trackerHost;
     vm_.tracking.port                = eng.trackerPort;
-    vm_.tracking.predictionHorizonMs = eng.predictionHorizonMs;
     vm_.tracking.enabled             = true;
 
     vm_.diagnostics.debugLogging = app.debugLogging;
@@ -85,11 +84,6 @@ void SettingsPresenter::setTrackerHost(const std::string& host) {
 
 void SettingsPresenter::setTrackerPort(int port) {
     vm_.tracking.port = port;
-    markDirty();
-}
-
-void SettingsPresenter::setPredictionHorizonMs(double ms) {
-    vm_.tracking.predictionHorizonMs = ms;
     markDirty();
 }
 

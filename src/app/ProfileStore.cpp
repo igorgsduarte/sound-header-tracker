@@ -40,7 +40,6 @@ std::vector<AppProfile> ProfileStore::loadAll(const AppConfig& config) const {
         ap.tracker.enabled             = pc.trackingEnabled;
         ap.tracker.host                = config.engine.trackerHost;
         ap.tracker.port                = config.engine.trackerPort;
-        ap.tracker.predictionHorizonMs = config.engine.predictionHorizonMs;
 
         out.push_back(std::move(ap));
     }

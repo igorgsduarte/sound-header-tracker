@@ -4,7 +4,6 @@
 #include "audio/AudioEngine.h"
 #include "hrtf/HRTFLoader.h"
 #include "tracking/OpenTrackUDP.h"
-#include "tracking/MotionPredictor.h"
 #include <memory>
 
 namespace sht {
@@ -45,8 +44,7 @@ private:
     AudioEngine  engine_;
 
     // Tracker is optional in Music mode.
-    std::unique_ptr<OpenTrackUDP>    tracker_;
-    std::unique_ptr<MotionPredictor> predictor_;
+    std::unique_ptr<OpenTrackUDP> tracker_;
 
     bool prepared_ = false;
 };

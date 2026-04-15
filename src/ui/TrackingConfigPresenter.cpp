@@ -22,7 +22,6 @@ void TrackingConfigPresenter::refresh() {
     vm_.enabled             = trackingEnabled;
     vm_.host                = e.trackerHost;
     vm_.port                = e.trackerPort;
-    vm_.predictionHorizonMs = e.predictionHorizonMs;
     // smoothingFactor / sensitivityScale are not yet in EngineConfig;
     // use the preset defaults if available.
     vm_.smoothingFactor     = 0.15f;
@@ -60,12 +59,6 @@ void TrackingConfigPresenter::setHost(std::string host) {
 
 void TrackingConfigPresenter::setPort(int port) {
     vm_.port = port;
-    updateDirty();
-    notify();
-}
-
-void TrackingConfigPresenter::setPredictionHorizonMs(double ms) {
-    vm_.predictionHorizonMs = ms;
     updateDirty();
     notify();
 }
@@ -116,7 +109,6 @@ void TrackingConfigPresenter::updateDirty() {
     vm_.isDirty = (vm_.enabled             != saved_.enabled             ||
                    vm_.host                != saved_.host                ||
                    vm_.port                != saved_.port                ||
-                   vm_.predictionHorizonMs != saved_.predictionHorizonMs ||
                    vm_.smoothingFactor     != saved_.smoothingFactor     ||
                    vm_.sensitivityScale    != saved_.sensitivityScale);
 }

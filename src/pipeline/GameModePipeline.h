@@ -4,7 +4,6 @@
 #include "audio/AudioEngine.h"
 #include "hrtf/HRTFLoader.h"
 #include "tracking/OpenTrackUDP.h"
-#include "tracking/MotionPredictor.h"
 
 namespace sht {
 
@@ -29,7 +28,6 @@ private:
     AppProfile      profile_;
     HRTFLoader      hrtf_;
     OpenTrackUDP    tracker_;
-    MotionPredictor predictor_{7.0};
     AudioEngine     engine_;
     bool            prepared_ = false;
 };

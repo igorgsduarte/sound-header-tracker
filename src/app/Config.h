@@ -18,7 +18,6 @@ struct EngineConfig {
     int         outputDevice = -1;
     int         inputChannels = 8;
     int         outputChannels = 2;
-    double      predictionHorizonMs = 7.0;
     std::string hrtfPath;
 };
 

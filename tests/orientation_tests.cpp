@@ -18,7 +18,6 @@
 #include "util/Orientation.h"
 #include "util/LockFreeQueue.h"
 #include "dsp/SpatialMath.h"
-#include "tracking/MotionPredictor.h"
 #include "dsp/Convolution.h"
 #include "hrtf/HRTFLoader.h"
 #include "audio/Ambisonics.h"
@@ -165,29 +164,7 @@ static void test_lock_free_queue() {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// 7. Motion predictor: prediction is between current and extrapolated
-// ─────────────────────────────────────────────────────────────────────────────
-
-static void test_motion_predictor() {
-    MotionPredictor pred(10.0); // 10 ms horizon
-
-    // First call: no velocity yet, returns measured
-    Orientation o1{0.0f, 0.0f, 0.0f};
-    Orientation p1 = pred.update(o1);
-    EXPECT_NEAR(p1.yaw,   0.0f, 1e-3f);
-
-    // Wait a bit and feed a new orientation to establish velocity
-    std::this_thread::sleep_for(std::chrono::milliseconds(20));
-
-    Orientation o2{10.0f, 0.0f, 0.0f}; // moved 10 degrees
-    Orientation p2 = pred.update(o2);
-
-    // Predicted yaw should be > o2.yaw (extrapolated forward)
-    EXPECT_TRUE(p2.yaw >= o2.yaw);
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// 8. Convolution with a Dirac returns the input
+// 7. Convolution with a Dirac returns the input
 // ─────────────────────────────────────────────────────────────────────────────
 
 static void test_convolution_dirac() {
@@ -652,7 +629,6 @@ int main() {
     test_rotation_matrix_orthogonal();
     test_ambisonics_rotation_w_preserved();
     test_lock_free_queue();
-    test_motion_predictor();
     test_convolution_dirac();
     test_cartesian_to_spherical_front();
     test_hrtf_synthetic_load();

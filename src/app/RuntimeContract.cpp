@@ -76,13 +76,6 @@ const std::vector<RuntimeContractItem>& runtimeContract() {
             "Must be in the 1..65535 range before bootstrap proceeds.",
         },
         {
-            "engine.tracking.prediction_horizon_ms",
-            ContractRequirement::Optional,
-            "MotionPredictor",
-            "Controls the forward prediction window applied to incoming tracker samples.",
-            "Negative values are invalid; large values are allowed but warned about.",
-        },
-        {
             "engine.hrtf.path",
             ContractRequirement::Optional,
             "HRTFLoader",

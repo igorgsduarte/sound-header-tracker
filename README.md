@@ -13,8 +13,7 @@ HEAD TRACKING PIPELINE
   OpenTrack
   → UDP packets (yaw, pitch, roll)
   → OpenTrackUDP listener thread
-  → MotionPredictor (angular velocity + lookahead)
-  → shared atomic orientation state
+  → shared atomic orientation state (lock-free)
 
 AUDIO PIPELINE
   Simulator 7.1 audio output
@@ -43,7 +42,7 @@ AUDIO PIPELINE
 | DSP processing | < 1 ms     |
 | **Total**      | **2–5 ms** |
 
-Achieved via 64-sample audio buffers, a lock-free RT callback (no mutex, no heap allocation), pre-allocated SIMD-friendly buffers, and motion prediction with a 5–10 ms lookahead.
+Achieved via 64-sample audio buffers, a lock-free RT callback (no mutex, no heap allocation), pre-allocated SIMD-friendly buffers, and direct real-time orientation reading from OpenTrack UDP.
 
 ---
 
@@ -195,8 +194,7 @@ sound-header-tracker/
 │   │   ├── BinauralRenderer.{h,cpp}  — B-format → stereo HRTF
 │   │   └── DeviceManager.{h,cpp}
 │   ├── tracking/
-│   │   ├── OpenTrackUDP.{h,cpp}      — UDP listener thread
-│   │   └── MotionPredictor.{h,cpp}   — angular velocity + prediction
+│   │   └── OpenTrackUDP.{h,cpp}      — UDP listener thread (lock-free)
 │   ├── dsp/
 │   │   ├── SpatialMath.{h,cpp}       — Eigen rotation matrices
 │   │   └── Convolution.{h,cpp}       — overlap-save convolution
@@ -234,8 +232,7 @@ Edit `config/config.json` before running:
     },
     "tracking": {
       "host": "127.0.0.1",
-      "port": 4242,
-      "prediction_horizon_ms": 7.0
+      "port": 4242
     },
     "hrtf": {
       "path": ""
@@ -266,7 +263,6 @@ Edit `config/config.json` before running:
 | `engine.audio.output_device` | PortAudio output device index (`-1` = default). |
 | `engine.tracking.host` | UDP bind address for the OpenTrack listener. |
 | `engine.tracking.port` | UDP port OpenTrack sends orientation packets to. |
-| `engine.tracking.prediction_horizon_ms` | Motion prediction lookahead in ms (5–10 typical). |
 | `engine.hrtf.path` | Path to a CIPIC directory or SOFA file (empty = synthetic HRTF). |
 | `app.debug_logging` | Print orientation and latency diagnostics to stderr. |
 

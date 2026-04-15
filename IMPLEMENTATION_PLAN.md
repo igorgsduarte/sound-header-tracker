@@ -9,7 +9,7 @@ Transformar a engine atual, hoje focada em sim racing e operada por CLI/config J
 
 ## Estado atual observado
 
-- O projeto atual e uma base nativa em **C++20** com **PortAudio**, **OpenTrack via UDP**, **MotionPredictor**, **Ambisonics** e **BinauralRenderer**.
+- O projeto atual e uma base nativa em **C++20** com **PortAudio**, **OpenTrack via UDP**, **Ambisonics** e **BinauralRenderer**.
 - O core atual ja resolve o caso principal de sim racing: entrada 7.1, tracking de cabeca e saida binaural estereo.
 - A aplicacao ainda e **CLI-first**, com configuracao em `config/config.json` e sem GUI, perfis, onboarding, instalador ou persistencia de estado do usuario.
 - O PRD atual documenta lacunas tecnicas que afetam a evolucao do produto:
@@ -63,7 +63,7 @@ Objetivo: preparar a base atual para suportar produto desktop e multiplos modos 
 | ID | Tarefa | Contexto de execucao |
 |---|---|---|
 | `F1-01` | Inventariar o contrato real do runtime | Revisar `main.cpp`, `config/config.json`, `AudioEngine`, `DeviceManager` e `OpenTrackUDP` para documentar o que hoje e obrigatorio, opcional, ignorado ou inconsistente. |
-| `F1-02` | Normalizar a unidade de orientacao | Escolher e consolidar a convencao oficial de yaw/pitch/roll em todo o projeto, alinhando comments, helpers, predictor, tracking, DSP e testes. |
+| `F1-02` | Normalizar a unidade de orientacao | Escolher e consolidar a convencao oficial de yaw/pitch/roll em todo o projeto, alinhando comments, helpers, tracking, DSP e testes. |
 | `F1-03` | Unificar o lifecycle do PortAudio | Criar um ponto unico de inicializacao/finalizacao para eliminar a dupla inicializacao entre `main` e `DeviceManager`. |
 | `F1-04` | Conectar validacao real de devices | Fazer `DeviceManager::validateSelection()` participar do bootstrap antes de abrir stream, com erros acionaveis para GUI e CLI. |
 | `F1-05` | Endurecer limites de runtime | Validar `buffer_size`, numero de canais e outras pre-condicoes implicitas hoje escondidas na implementacao. |
@@ -117,7 +117,7 @@ Objetivo: sair de CLI/config JSON e passar a ter produto utilizavel por usuario 
 |---|---|---|
 | `F4-G1` | Formalizar requisitos do modo Games | Definir claramente as dependencias de tracking, device virtual, layout de canais e readiness minima para entrar no modo. |
 | `F4-G2` | Implementar onboarding por jogo | Criar guias iniciais para **iRacing** e **Assetto Corsa Competizione**, com passos especificos de configuracao. |
-| `F4-G3` | Criar configuracao de tracking na UX | Expor calibration, prediction horizon, smoothing e sensibilidade de forma amigavel ao usuario. |
+| `F4-G3` | Criar configuracao de tracking na UX | Expor calibration, smoothing e sensibilidade de forma amigavel ao usuario. |
 | `F4-G4` | Implementar validacao de device virtual | Detectar se a rota de captura esta pronta e orientar o usuario quando houver configuracao ausente ou invalida. |
 | `F4-G5` | Adicionar preflight da sessao | Rodar teste de canais, tracker e pipeline antes de iniciar uma sessao de jogo. |
 | `F4-G6` | Entregar presets por titulo | Salvar defaults especificos para iRacing e ACC, com espaco para novos jogos no futuro. |

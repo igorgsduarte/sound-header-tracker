@@ -19,7 +19,6 @@ struct TrackerProfile {
     bool        enabled             = true;
     std::string host                = "127.0.0.1";
     int         port                = 4242;
-    double      predictionHorizonMs = 7.0;
 };
 
 // Unified in-memory profile combining mode, audio routing, and tracker settings.

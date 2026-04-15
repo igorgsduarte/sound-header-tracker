@@ -14,7 +14,7 @@ const std::vector<Preset> kBuiltinPresets = {
         OperatingMode::Games,
         "",
         "default",
-        true, 7.0,
+        true,
         "Balanced head tracking and binaural rendering for general sim racing.",
         { 1.0f, 1.0f, 0.05f, 1.0f, 5.0f },
     },
@@ -24,8 +24,8 @@ const std::vector<Preset> kBuiltinPresets = {
         OperatingMode::Games,
         "",
         "competitive",
-        true, 5.0,
-        "Low prediction horizon for minimal latency and maximum tracking accuracy.",
+        true,
+        "No smoothing and increased sensitivity for maximum tracking accuracy.",
         { 1.0f, 1.0f, 0.0f, 1.2f, 0.0f },
     },
     {
@@ -34,7 +34,7 @@ const std::vector<Preset> kBuiltinPresets = {
         OperatingMode::Games,
         "",
         "comfort",
-        true, 10.0,
+        true,
         "Slightly higher smoothing for relaxed tracking during long sessions.",
         { 1.0f, 1.0f, 0.15f, 0.85f, 8.0f },
     },
@@ -44,9 +44,8 @@ const std::vector<Preset> kBuiltinPresets = {
         OperatingMode::Games,
         "iracing",
         "default",
-        true, 7.0,
+        true,
         "Tuned for iRacing 7.1 surround output via a virtual audio device.",
-        // iRacing: narrow prediction horizon, light smoothing, standard sensitivity.
         { 1.0f, 1.0f, 0.05f, 1.0f, 5.0f },
     },
     {
@@ -55,7 +54,7 @@ const std::vector<Preset> kBuiltinPresets = {
         OperatingMode::Games,
         "acc",
         "default",
-        true, 8.0,
+        true,
         "Tuned for Assetto Corsa Competizione 7.1 surround output.",
         // ACC: slightly more smoothing and rear elevation to compensate for
         // the engine's higher-frequency surround panning.
@@ -70,7 +69,7 @@ const std::vector<Preset> kBuiltinPresets = {
         OperatingMode::Music,
         "",
         "default",
-        false, 0.0,
+        false,
         "Head-locked stereo to binaural conversion without head tracking.",
         { 1.0f, 1.0f, 0.0f, 1.0f, 0.0f },
     },
@@ -80,7 +79,7 @@ const std::vector<Preset> kBuiltinPresets = {
         OperatingMode::Music,
         "",
         "reference",
-        false, 0.0,
+        false,
         "Transparent binaural rendering optimised for critical listening.",
         // Reference: unity width, full processing, no colouration adjustment.
         { 1.0f, 1.0f, 0.0f, 1.0f, 0.0f },
@@ -91,7 +90,7 @@ const std::vector<Preset> kBuiltinPresets = {
         OperatingMode::Music,
         "",
         "cinematic",
-        false, 0.0,
+        false,
         "Wide enveloping binaural image for film soundtracks and immersive content.",
         // Cinematic: wider stereo image, slight rear elevation for immersion.
         { 1.35f, 1.0f, 0.0f, 1.0f, 10.0f },
@@ -102,7 +101,7 @@ const std::vector<Preset> kBuiltinPresets = {
         OperatingMode::Music,
         "",
         "comfort",
-        false, 0.0,
+        false,
         "Gentle binaural processing for extended listening sessions.",
         // Comfort: slightly narrower and lower processing intensity to reduce fatigue.
         { 0.85f, 0.75f, 0.0f, 1.0f, 0.0f },
@@ -113,7 +112,7 @@ const std::vector<Preset> kBuiltinPresets = {
         OperatingMode::Music,
         "",
         "default",
-        true, 7.0,
+        true,
         "World-locked stereo field that rotates with head movement.",
         { 1.0f, 1.0f, 0.05f, 1.0f, 0.0f },
     },

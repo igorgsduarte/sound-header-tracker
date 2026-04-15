@@ -32,15 +32,12 @@ bool MusicModePipeline::prepare(const AppProfile& profile, DeviceManager& /*devM
     profile_  = profile;
     prepared_ = false;
     tracker_.reset();
-    predictor_.reset();
 
     loadHRTFMusic(profile.audio.hrtfPath, hrtf_);
     engine_.setHRTF(hrtf_);
 
     if (profile.tracker.enabled) {
-        predictor_ = std::make_unique<MotionPredictor>(profile.tracker.predictionHorizonMs);
-        tracker_   = std::make_unique<OpenTrackUDP>();
-        engine_.setPredictor(predictor_.get());
+        tracker_ = std::make_unique<OpenTrackUDP>();
         engine_.setTracker(tracker_.get());
     }
 

@@ -88,16 +88,15 @@ Entregar uma engine de baixa latência que:
 | Módulo | Responsabilidade atual |
 |---|---|
 | `src/main.cpp` | bootstrap da aplicação, carga de config, inicialização de áudio/tracking/HRTF, loop principal e shutdown |
-| `tracking/OpenTrackUDP` | listener UDP em thread separada, armazenamento atômico da última orientação |
-| `tracking/MotionPredictor` | estima velocidade angular e projeta orientação futura |
-| `audio/AudioEngine` | abre o stream PortAudio e executa a callback em tempo real |
+| `tracking/OpenTrackUDP` | listener UDP em thread separada, armazenamento atômico da última orientação (lock-free) |
+| `audio/AudioEngine` | abre o stream PortAudio e executa a callback em tempo real, lê orientação diretamente do tracker |
 | `audio/Ambisonics` | codifica 7.1 em B-format FOA e aplica rotação |
 | `audio/BinauralRenderer` | decodifica FOA em caixas virtuais e aplica HRTF para estéreo |
 | `hrtf/HRTFLoader` | carrega HRTF CIPIC, tenta SOFA e gera dataset sintético |
 | `dsp/SpatialMath` | matrizes de rotação e utilitários espaciais |
 | `dsp/Convolution` | convolução por IR com estado de overlap |
 | `audio/DeviceManager` | enumera e imprime dispositivos de áudio |
-| `tests/orientation_tests.cpp` | valida orientação, rotações, fila lock-free, predictor, convolution, HRTF, ambisonics e binaural |
+| `tests/orientation_tests.cpp` | valida orientação, rotações, fila lock-free, convolution, HRTF, ambisonics e binaural |
 
 ### 6.2 Fluxo macro
 
@@ -105,9 +104,8 @@ Entregar uma engine de baixa latência que:
 OpenTrack
   -> UDP "yaw,pitch,roll"
   -> OpenTrackUDP (thread dedicada)
-  -> estado atômico de orientação
-  -> MotionPredictor
-  -> AudioEngine callback
+  -> estado atômico de orientação (lock-free)
+  -> AudioEngine callback (leitura direta)
 
 Áudio 7.1 do simulador
   -> PortAudio input stream
@@ -144,9 +142,8 @@ OpenTrack
   -> OpenTrackUDP::listenerLoop recebe pacote
   -> parse via sscanf
   -> grava yaw/pitch/roll em estado atômico com generation counter
-  -> AudioEngine::onAudio lê snapshot consistente
-  -> MotionPredictor::update calcula velocidade angular
-  -> retorna orientação prevista para compensar latência
+  -> AudioEngine::onAudio lê snapshot consistente (lock-free)
+  -> orientação usada diretamente para rotação do campo sonoro
 ```
 
 **Observações do comportamento atual:**
@@ -198,11 +195,10 @@ PortAudio callback
 4. Enumerar dispositivos por `DeviceManager`.
 5. Carregar HRTF ou fallback sintético.
 6. Criar listener OpenTrack.
-7. Criar `MotionPredictor`.
-8. Injetar dependências no `AudioEngine`.
-9. Abrir stream de áudio.
-10. Iniciar stream.
-11. Entrar em loop ocioso principal.
+7. Injetar dependências no `AudioEngine`.
+8. Abrir stream de áudio.
+9. Iniciar stream.
+10. Entrar em loop ocioso principal.
 
 ### 8.2 Operação contínua
 
@@ -283,7 +279,6 @@ Arquivo observado: `config/config.json`
 | `output_device` | `-1` | índice PortAudio de saída; `-1` usa default |
 | `input_channels` | `8` | quantidade de canais de entrada esperada |
 | `output_channels` | `2` | presente no JSON, mas ignorado no runtime |
-| `prediction_horizon_ms` | `7.0` | horizonte do `MotionPredictor` |
 | `hrtf_path` | `""` | caminho para dataset HRTF |
 | `debug_logging` | `false` | habilita logs de diagnóstico no loop principal |
 
@@ -402,7 +397,7 @@ Esta seção é importante para que o PRD reflita o produto real, não apenas a 
 
 - OpenTrack envia graus;
 - `OpenTrackUDP` armazena esses valores sem conversão;
-- `MotionPredictor` opera diretamente nesses valores;
+- A callback de áudio lê a orientação diretamente do tracker (lock-free);
 - `ambisonicsRotationMatrix` converte `Orientation` assumindo que está em graus.
 
 Na prática, a convenção operacional atual é **graus**, embora os comentários da struct e o helper `fromDegrees()` apontem para radianos.

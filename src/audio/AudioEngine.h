@@ -4,7 +4,6 @@
 #include "audio/DeviceManager.h"
 #include "hrtf/HRTFLoader.h"
 #include "tracking/OpenTrackUDP.h"
-#include "tracking/MotionPredictor.h"
 #include "util/Timer.h"
 
 #include <portaudio.h>
@@ -42,7 +41,7 @@ struct AudioConfig {
 //   - No mutex locks
 //   - No blocking I/O
 //
-// Reads the latest predicted orientation from a shared atomic structure,
+// Reads the latest orientation from the attached tracker (lock-free atomic read),
 // encodes + rotates the 7.1 B-format field, applies binaural rendering,
 // and writes stereo output.
 // ─────────────────────────────────────────────────────────────────────────────
@@ -55,8 +54,7 @@ public:
     void setHRTF(const HRTFLoader& loader);
 
     // Attach tracking (orientation is read from here in the callback).
-    void setTracker(OpenTrackUDP* tracker)         noexcept { tracker_  = tracker;  }
-    void setPredictor(MotionPredictor* predictor)  noexcept { predictor_ = predictor; }
+    void setTracker(OpenTrackUDP* tracker) noexcept { tracker_ = tracker; }
 
     // Bypass: when true the callback copies input to output unprocessed.
     // Safe to call from any thread — uses an atomic store.
@@ -91,7 +89,6 @@ private:
 
     PaStream*       stream_{nullptr};
     OpenTrackUDP*   tracker_{nullptr};
-    MotionPredictor* predictor_{nullptr};
     std::atomic<bool> running_{false};
     std::atomic<bool> bypass_{false};
 
