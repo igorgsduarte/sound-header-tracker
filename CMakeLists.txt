@@ -197,3 +197,58 @@ target_link_libraries(orientation_tests
 )
 
 add_test(NAME orientation_tests COMMAND orientation_tests)
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Install rules
+# ─────────────────────────────────────────────────────────────────────────────
+
+# Install the main executable
+install(TARGETS sht
+    RUNTIME DESTINATION bin
+)
+
+# Install default config file
+install(FILES config/config.json
+    DESTINATION config
+)
+
+# ─────────────────────────────────────────────────────────────────────────────
+# CPack — Windows installer packaging
+# ─────────────────────────────────────────────────────────────────────────────
+
+set(CPACK_PACKAGE_NAME "SHT")
+set(CPACK_PACKAGE_VENDOR "SHT Project")
+set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "Sound Head Tracker — spatial audio engine with head tracking")
+set(CPACK_PACKAGE_VERSION_MAJOR ${PROJECT_VERSION_MAJOR})
+set(CPACK_PACKAGE_VERSION_MINOR ${PROJECT_VERSION_MINOR})
+set(CPACK_PACKAGE_VERSION_PATCH ${PROJECT_VERSION_PATCH})
+set(CPACK_PACKAGE_VERSION "${PROJECT_VERSION}")
+set(CPACK_PACKAGE_INSTALL_DIRECTORY "SHT")
+set(CPACK_PACKAGE_EXECUTABLES "sht;Sound Head Tracker")
+set(CPACK_RESOURCE_FILE_README "${CMAKE_SOURCE_DIR}/README.md")
+
+# Output installer naming
+set(CPACK_PACKAGE_FILE_NAME "SHT-${PROJECT_VERSION}-win64-setup")
+
+# Windows-specific: NSIS installer generator
+if(WIN32)
+    set(CPACK_GENERATOR "NSIS")
+
+    # NSIS-specific settings
+    set(CPACK_NSIS_DISPLAY_NAME "Sound Head Tracker ${PROJECT_VERSION}")
+    set(CPACK_NSIS_PACKAGE_NAME "SHT")
+    set(CPACK_NSIS_HELP_LINK "https://github.com/igorgsduarte/sound-header-tracker")
+    set(CPACK_NSIS_URL_INFO_ABOUT "https://github.com/igorgsduarte/sound-header-tracker")
+    set(CPACK_NSIS_ENABLE_UNINSTALL_BEFORE_INSTALL ON)
+    set(CPACK_NSIS_MODIFY_PATH OFF)
+
+    # Start menu shortcuts
+    set(CPACK_NSIS_CREATE_ICONS_EXTRA
+        "CreateShortCut '$SMPROGRAMS\\\\$STARTMENU_FOLDER\\\\Sound Head Tracker.lnk' '$INSTDIR\\\\bin\\\\sht.exe'"
+    )
+    set(CPACK_NSIS_DELETE_ICONS_EXTRA
+        "Delete '$SMPROGRAMS\\\\$STARTMENU_FOLDER\\\\Sound Head Tracker.lnk'"
+    )
+endif()
+
+include(CPack)
