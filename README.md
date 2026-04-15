@@ -132,6 +132,48 @@ cd build && ctest --output-on-failure
 
 ---
 
+## Windows Installer Packaging
+
+Build a Windows installer (`.exe`) using NSIS:
+
+### Prerequisites
+
+1. Install [NSIS](https://nsis.sourceforge.io/Download) (Nullsoft Scriptable Install System)
+2. Ensure NSIS is in your system PATH
+
+### Build the installer
+
+```powershell
+# Using vcpkg (recommended)
+make package-windows-installer VCPKG_TOOLCHAIN=<vcpkg>/scripts/buildsystems/vcpkg.cmake
+
+# Or set VCPKG_ROOT environment variable
+set VCPKG_ROOT=C:\path\to\vcpkg
+make package-windows-installer
+```
+
+The installer will be created at:
+```
+build/SHT-1.0.0-win64-setup.exe
+```
+
+### What's included
+
+The installer packages:
+- `sht.exe` — the main application
+- `config/config.json` — default configuration file
+
+### Manual packaging
+
+```powershell
+cmake -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE=<vcpkg>/scripts/buildsystems/vcpkg.cmake
+cmake --build build --config Release
+cd build
+cpack -G NSIS -C Release
+```
+
+---
+
 ## Project Structure
 
 ```
