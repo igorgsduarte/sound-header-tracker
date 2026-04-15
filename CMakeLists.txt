@@ -247,7 +247,7 @@ if(WIN32)
         "CreateShortCut '$SMPROGRAMS\\\\$STARTMENU_FOLDER\\\\Sound Head Tracker.lnk' '$INSTDIR\\\\bin\\\\sht.exe'"
     )
     set(CPACK_NSIS_DELETE_ICONS_EXTRA
-        "Delete '$SMPROGRAMS\\\\$START_MENU\\\\Sound Head Tracker.lnk'"
+        "Delete '$SMPROGRAMS\\\\$STARTMENU_FOLDER\\\\Sound Head Tracker.lnk'"
     )
 endif()
 
