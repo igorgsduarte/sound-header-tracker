@@ -94,44 +94,42 @@ bool AudioEngine::open(const AudioConfig& cfg) {
     }
 #endif
 
-    PaStreamParameters& outParams = outParams_;
-
     PaError err = Pa_OpenStream(
         &stream_,
         &inParams,
-        &outParams,
+        &outParams_,
         cfg.sampleRate,
         static_cast<unsigned long>(cfg.bufferSize),
         paClipOff,
         &AudioEngine::paCallback,
         this);
 
-    if (err != paNoError) {
 #ifdef _WIN32
-        // If exclusive mode failed, retry in shared mode so the app can still run.
-        if (cfg.exclusiveOutput && outParams_.hostApiSpecificStreamInfo != nullptr) {
-            std::fprintf(stderr,
-                         "[AudioEngine] Pa_OpenStream in exclusive mode failed (%s) — "
-                         "retrying in shared mode\n",
-                         Pa_GetErrorText(err));
-            outParams_.hostApiSpecificStreamInfo = nullptr;
-            err = Pa_OpenStream(
-                &stream_,
-                &inParams,
-                &outParams,
-                cfg.sampleRate,
-                static_cast<unsigned long>(cfg.bufferSize),
-                paClipOff,
-                &AudioEngine::paCallback,
-                this);
-        }
+    // If exclusive mode failed, retry in shared mode so the app can still run.
+    if (err != paNoError && cfg.exclusiveOutput &&
+        outParams_.hostApiSpecificStreamInfo != nullptr) {
+        std::fprintf(stderr,
+                     "[AudioEngine] Pa_OpenStream in exclusive mode failed (%s) — "
+                     "retrying in shared mode\n",
+                     Pa_GetErrorText(err));
+        outParams_.hostApiSpecificStreamInfo = nullptr;
+        err = Pa_OpenStream(
+            &stream_,
+            &inParams,
+            &outParams_,
+            cfg.sampleRate,
+            static_cast<unsigned long>(cfg.bufferSize),
+            paClipOff,
+            &AudioEngine::paCallback,
+            this);
+    }
 #endif
-        if (err != paNoError) {
-            std::fprintf(stderr, "[AudioEngine] Pa_OpenStream failed: %s\n",
-                         Pa_GetErrorText(err));
-            stream_ = nullptr;
-            return false;
-        }
+
+    if (err != paNoError) {
+        std::fprintf(stderr, "[AudioEngine] Pa_OpenStream failed: %s\n",
+                     Pa_GetErrorText(err));
+        stream_ = nullptr;
+        return false;
     }
     engineMode_ = cfg.engineMode;
     inputChannels_ = cfg.inputChannels;

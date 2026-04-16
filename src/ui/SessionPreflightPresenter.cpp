@@ -100,15 +100,16 @@ void SessionPreflightPresenter::run() {
     // 6. Exclusive output mode (recommended for Games mode)
     {
 #ifdef _WIN32
+        // Resolve the actual output device index (PortAudio default if -1).
+        const int outIdx = config_.engine.outputDevice;
+        const int resolvedOutIdx = (outIdx < 0) ? Pa_GetDefaultOutputDevice() : outIdx;
+
         // Find the selected output device to check if it supports WASAPI exclusive mode.
         bool outputSupportsExclusive = false;
-        const int outIdx = config_.engine.outputDevice;
         for (const auto& d : deviceMgr_.devices()) {
-            if (outIdx < 0 || d.index == outIdx) {
-                if (d.maxOutputChannels >= 2) {
-                    outputSupportsExclusive = d.supportsExclusive;
-                    break;
-                }
+            if (d.index == resolvedOutIdx && d.maxOutputChannels >= 2) {
+                outputSupportsExclusive = d.supportsExclusive;
+                break;
             }
         }
         const bool exclusiveEnabled = config_.engine.exclusiveOutput;
