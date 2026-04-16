@@ -46,6 +46,7 @@ bool GameModePipeline::prepare(const AppProfile& profile, DeviceManager& /*devMg
     audioCfg.outputDevice   = profile.audio.outputDevice;
     audioCfg.inputChannels  = profile.audio.inputChannels;
     audioCfg.outputChannels = profile.audio.outputChannels;
+    audioCfg.exclusiveOutput = profile.audio.exclusiveOutput;
     audioCfg.engineMode     = AudioEngineMode::Surround71Binaural;
 
     if (!engine_.open(audioCfg)) {

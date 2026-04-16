@@ -54,15 +54,47 @@ bool AudioEngine::open(const AudioConfig& cfg) {
                                     ? Pa_GetDeviceInfo(inParams.device)->defaultLowInputLatency
                                     : 0.005;
 
-    PaStreamParameters outParams{};
-    outParams.device          = (cfg.outputDevice < 0)
+    outParams_.device          = (cfg.outputDevice < 0)
                                     ? Pa_GetDefaultOutputDevice()
                                     : cfg.outputDevice;
-    outParams.channelCount    = cfg.outputChannels;
-    outParams.sampleFormat    = paFloat32;
-    outParams.suggestedLatency = Pa_GetDeviceInfo(outParams.device)
-                                     ? Pa_GetDeviceInfo(outParams.device)->defaultLowOutputLatency
+    outParams_.channelCount    = cfg.outputChannels;
+    outParams_.sampleFormat    = paFloat32;
+    outParams_.suggestedLatency = Pa_GetDeviceInfo(outParams_.device)
+                                     ? Pa_GetDeviceInfo(outParams_.device)->defaultLowOutputLatency
                                      : 0.005;
+    outParams_.hostApiSpecificStreamInfo = nullptr;
+
+#ifdef _WIN32
+    // When exclusive output is requested, open the output device in WASAPI
+    // exclusive mode so that Windows cannot route any other audio (e.g. raw
+    // game/simulator output) to the headphones simultaneously.  Only the
+    // processed binaural signal from this application will reach the device.
+    if (cfg.exclusiveOutput) {
+        const PaHostApiIndex wasapiIdx = Pa_HostApiTypeIdToHostApiIndex(paWASAPI);
+        if (wasapiIdx >= 0) {
+            const PaDeviceInfo* devInfo = Pa_GetDeviceInfo(outParams_.device);
+            if (devInfo && devInfo->hostApi == wasapiIdx) {
+                wasapiOutInfo_ = {};
+                wasapiOutInfo_.size        = sizeof(PaWasapiStreamInfo);
+                wasapiOutInfo_.hostApiType = paWASAPI;
+                wasapiOutInfo_.version     = 1;
+                wasapiOutInfo_.flags       = paWasapiExclusive;
+                outParams_.hostApiSpecificStreamInfo = &wasapiOutInfo_;
+                std::fprintf(stderr, "[AudioEngine] WASAPI exclusive mode enabled for output\n");
+            } else {
+                std::fprintf(stderr,
+                             "[AudioEngine] exclusive_output requested but output device is not "
+                             "WASAPI — falling back to shared mode\n");
+            }
+        } else {
+            std::fprintf(stderr,
+                         "[AudioEngine] exclusive_output requested but WASAPI host API not "
+                         "available — falling back to shared mode\n");
+        }
+    }
+#endif
+
+    PaStreamParameters& outParams = outParams_;
 
     PaError err = Pa_OpenStream(
         &stream_,
@@ -75,10 +107,31 @@ bool AudioEngine::open(const AudioConfig& cfg) {
         this);
 
     if (err != paNoError) {
-        std::fprintf(stderr, "[AudioEngine] Pa_OpenStream failed: %s\n",
-                     Pa_GetErrorText(err));
-        stream_ = nullptr;
-        return false;
+#ifdef _WIN32
+        // If exclusive mode failed, retry in shared mode so the app can still run.
+        if (cfg.exclusiveOutput && outParams_.hostApiSpecificStreamInfo != nullptr) {
+            std::fprintf(stderr,
+                         "[AudioEngine] Pa_OpenStream in exclusive mode failed (%s) — "
+                         "retrying in shared mode\n",
+                         Pa_GetErrorText(err));
+            outParams_.hostApiSpecificStreamInfo = nullptr;
+            err = Pa_OpenStream(
+                &stream_,
+                &inParams,
+                &outParams,
+                cfg.sampleRate,
+                static_cast<unsigned long>(cfg.bufferSize),
+                paClipOff,
+                &AudioEngine::paCallback,
+                this);
+        }
+#endif
+        if (err != paNoError) {
+            std::fprintf(stderr, "[AudioEngine] Pa_OpenStream failed: %s\n",
+                         Pa_GetErrorText(err));
+            stream_ = nullptr;
+            return false;
+        }
     }
     engineMode_ = cfg.engineMode;
     inputChannels_ = cfg.inputChannels;

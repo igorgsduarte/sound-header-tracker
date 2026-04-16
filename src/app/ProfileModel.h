@@ -13,6 +13,9 @@ struct AudioRoutingProfile {
     double      sampleRate     = 48000.0;
     int         bufferSize     = 64;
     std::string hrtfPath;
+    // When true the output device is opened in WASAPI exclusive mode on Windows,
+    // preventing any other audio from reaching the headphones.
+    bool        exclusiveOutput = false;
 };
 
 struct TrackerProfile {

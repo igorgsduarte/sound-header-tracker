@@ -48,6 +48,7 @@ bool MusicModePipeline::prepare(const AppProfile& profile, DeviceManager& /*devM
     audioCfg.outputDevice   = profile.audio.outputDevice;
     audioCfg.inputChannels  = profile.audio.inputChannels;  // 1 or 2 for Music mode
     audioCfg.outputChannels = profile.audio.outputChannels;
+    audioCfg.exclusiveOutput = profile.audio.exclusiveOutput;
     audioCfg.engineMode     = AudioEngineMode::StereoBinaural;
 
     if (!engine_.open(audioCfg)) {

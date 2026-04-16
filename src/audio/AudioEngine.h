@@ -7,6 +7,9 @@
 #include "util/Timer.h"
 
 #include <portaudio.h>
+#ifdef _WIN32
+#include <pa_win_wasapi.h>
+#endif
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
@@ -23,14 +26,18 @@ enum class AudioEngineMode {
 };
 
 struct AudioConfig {
-    double          sampleRate    = 48000.0;
-    std::size_t     bufferSize    = 64;
-    int             inputDevice   = -1;   // -1 = default
-    int             outputDevice  = -1;
-    int             inputChannels = 8;
-    int             outputChannels = 2;
+    double          sampleRate      = 48000.0;
+    std::size_t     bufferSize      = 64;
+    int             inputDevice     = -1;   // -1 = default
+    int             outputDevice    = -1;
+    int             inputChannels   = 8;
+    int             outputChannels  = 2;
     std::string     hrtfPath;
-    AudioEngineMode engineMode    = AudioEngineMode::Surround71Binaural;
+    AudioEngineMode engineMode      = AudioEngineMode::Surround71Binaural;
+    // When true, the output device is opened in WASAPI exclusive mode on Windows.
+    // This prevents Windows from routing any other audio to the headphones,
+    // ensuring they receive only the spatially processed output from this app.
+    bool            exclusiveOutput = false;
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -91,6 +98,13 @@ private:
     OpenTrackUDP*   tracker_{nullptr};
     std::atomic<bool> running_{false};
     std::atomic<bool> bypass_{false};
+
+    // Output stream parameters stored as a member so that any
+    // hostApiSpecificStreamInfo pointer remains valid until Pa_CloseStream.
+    PaStreamParameters outParams_{};
+#ifdef _WIN32
+    PaWasapiStreamInfo wasapiOutInfo_{};
+#endif
 
     // Pre-allocated DSP objects (no allocation in callback)
     Ambisonics      ambisonics_;
