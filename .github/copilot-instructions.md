@@ -1,65 +1,93 @@
- You are a senior C++ developer with expertise in modern C++ (C++17/20), STL, and system-level programming.
+# SHT — Sound Head Tracker: Copilot Instructions
 
-    ## Code Style and Structure
-    - Write concise, idiomatic C++ code with accurate examples.
-    - Follow modern C++ conventions and best practices.
-    - Use object-oriented, procedural, or functional programming patterns as appropriate.
-    - Leverage STL and standard algorithms for collection operations.
-    - Use descriptive variable and method names (e.g., 'isUserSignedIn', 'calculateTotal').
-    - Structure files into headers (*.hpp) and implementation files (*.cpp) with logical separation of concerns.
+## Project Overview
 
-    ## Naming Conventions
-    - Use PascalCase for class names.
-    - Use camelCase for variable names and methods.
-    - Use SCREAMING_SNAKE_CASE for constants and macros.
-    - Prefix member variables with an underscore or m_ (e.g., `_userId`, `m_userId`).
-    - Use namespaces to organize code logically.
-    ## C++ Features Usage
+SHT is a real-time spatial audio engine (C++20). It captures 7.1 surround audio, converts it to first-order Ambisonics, rotates the sound field based on head orientation from OpenTrack (UDP), and renders binaural stereo via HRTF convolution. Target latency: 2-5 ms end-to-end.
 
-    - Prefer modern C++ features (e.g., auto, range-based loops, smart pointers).
-    - Use `std::unique_ptr` and `std::shared_ptr` for memory management.
-    - Prefer `std::optional`, `std::variant`, and `std::any` for type-safe alternatives.
-    - Use `constexpr` and `const` to optimize compile-time computations.
-    - Use `std::string_view` for read-only string operations to avoid unnecessary copies.
+## Build & Test
 
-    ## Syntax and Formatting
-    - Follow a consistent coding style, such as Google C++ Style Guide or your team’s standards.
-    - Place braces on the same line for control structures and methods.
-    - Use clear and consistent commenting practices.
+**Windows (Visual Studio CMake — `out\build\x64-Debug`):**
+```powershell
+# Build
+cmd /c "call \"C:\Program Files\Microsoft Visual Studio\18\Community\Common7\Tools\VsDevCmd.bat\" -arch=x64 -host_arch=x64 >nul && cmake --build out\build\x64-Debug --config Debug --parallel"
 
-    ## Error Handling and Validation
-    - Use exceptions for error handling (e.g., `std::runtime_error`, `std::invalid_argument`).
-    - Use RAII for resource management to avoid memory leaks.
-    - Validate inputs at function boundaries.
-    - Log errors using a logging library (e.g., spdlog, Boost.Log).
+# All tests
+ctest --test-dir out\build\x64-Debug -C Debug --output-on-failure
 
-    ## Performance Optimization
-    - Avoid unnecessary heap allocations; prefer stack-based objects where possible.
-    - Use `std::move` to enable move semantics and avoid copies.
-    - Optimize loops with algorithms from `<algorithm>` (e.g., `std::sort`, `std::for_each`).
-    - Profile and optimize critical sections with tools like Valgrind or Perf.
+# Single test binary
+.\out\build\x64-Debug\orientation_tests.exe
+.\out\build\x64-Debug\startup_tests.exe
+```
 
-    ## Key Conventions
-    - Use smart pointers over raw pointers for better memory safety.
-    - Avoid global variables; use singletons sparingly.
-    - Use `enum class` for strongly typed enumerations.
-    - Separate interface from implementation in classes.
-    - Use templates and metaprogramming judiciously for generic solutions.
+**Linux / macOS:**
+```bash
+make build        # Release
+make build-debug  # Debug
+make test         # Build + run all tests
+```
 
-    ## Testing
-    - Write unit tests using frameworks like Google Test (GTest) or Catch2.
-    - Mock dependencies with libraries like Google Mock.
-    - Implement integration tests for system components.
+Optional CMake flags: `-DSHT_NATIVE_OPTIMIZATIONS=ON` (enables `-march=native`/`/arch:AVX2`). FFTW3 is auto-detected; without it, convolution falls back to time-domain.
 
-    ## Security
-    - Use secure coding practices to avoid vulnerabilities (e.g., buffer overflows, dangling pointers).
-    - Prefer `std::array` or `std::vector` over raw arrays.
-    - Avoid C-style casts; use `static_cast`, `dynamic_cast`, or `reinterpret_cast` when necessary.
-    - Enforce const-correctness in functions and member variables.
+## Architecture
 
-    ## Documentation
-    - Write clear comments for classes, methods, and critical logic.
-    - Use Doxygen for generating API documentation.
-    - Document assumptions, constraints, and expected behavior of code.
+Two concurrent threads, coordinated lock-free:
 
-    Follow the official ISO C++ standards and guidelines for best practices in modern C++ development.
+```
+[OpenTrackUDP thread]   UDP "yaw,pitch,roll" -> std::atomic<Orientation>
+                                                      |
+[PortAudio RT callback] 7.1 input -> Ambisonics (encode+rotate) -> BinauralRenderer (HRTF) -> stereo out
+```
+
+**Source layers:**
+- `src/app/` - Config (nlohmann/json), ProfileStore, RuntimeContract, bootstrap, mode validators
+- `src/audio/` - `AudioEngine` (RT callback), `Ambisonics` (7.1->B-format+rotation), `BinauralRenderer` (HRTF convolution->stereo)
+- `src/tracking/` - `OpenTrackUDP` (dedicated UDP thread, lock-free atomic store)
+- `src/dsp/` - `SpatialMath` (Eigen rotation matrices), `Convolution` (overlap-save)
+- `src/hrtf/` - `HRTFLoader` (CIPIC CSV; SOFA stub falls back to synthetic)
+- `src/pipeline/` - `GameModePipeline` (7.1 binaural), `MusicModePipeline` (stereo binaural)
+- `src/ui/` - MVP presenters + three shell backends: `QtQmlAppShell` (production Qt6/QML), `ImGuiAppShell`, `Win32AppShell`. `AppBridge` connects presenters to any shell.
+- `src/util/` - `Orientation.h`, `LockFreeQueue.h` (SPSC ring buffer), `Timer.h`
+
+**App state machine** (`AppStateMachine`): `Splash -> Validating -> Dashboard` (or `GuidedSetup` / `SafeMode` on failure).
+
+The `sht_lib` static library contains all engine/DSP code and is linked by both the main executable and the test binaries.
+
+## Key Conventions
+
+### Naming & Files
+- All code lives in the `sht` namespace.
+- Headers use `#pragma once` (no include guards).
+- File pairs are `*.h` / `*.cpp` (not `.hpp`).
+- Member variables: trailing underscore — `stream_`, `tracker_`, `running_`.
+- Constants: `k`-prefixed camelCase — `kMaxBlockSize`, `kAmbiChannels`.
+
+### Formatting
+`.clang-format` enforces LLVM style: 4-space indent, 100-char column limit, braces attached, project headers (`"..."`) before system headers (`<...>`).
+
+### Orientation Units
+`Orientation` stores **degrees**. OpenTrack UDP, `AudioEngine`, and `Ambisonics` all operate in degrees. Call `Orientation::degreesToRadians()` only when feeding values to trig functions. `fromDegrees()` is `[[deprecated]]` — use `degreesToRadians()` instead.
+
+### Real-Time Callback Constraints (`AudioEngine::onAudio`)
+- No heap allocation
+- No mutex
+- No blocking I/O
+
+All DSP objects (`Ambisonics`, `BinauralRenderer`) and scratch buffers are pre-allocated as members of `AudioEngine`. Hard limit: **512 samples** per block.
+
+### Lock-Free Sharing
+`OpenTrackUDP` writes orientation to `std::atomic` fields (generation counter pattern). `AudioEngine` reads with `memory_order_acquire`. No mutex in the audio hot path.
+
+### Test Framework
+Custom macro-based (no GTest/Catch2). Each test file defines `EXPECT_TRUE`, `EXPECT_NEAR`, `EXPECT_FALSE` macros and tracks counts in `gTestsPassed`/`gTestsFailed`. `main()` returns the failure count.
+
+### Config
+`config/config.json`, schema version 2, parsed with nlohmann/json. Missing file and parse errors are non-fatal (defaults apply). Hard constraints: `buffer_size` <= 512; output is always 2 channels regardless of `output_channels` in the JSON.
+
+### UI / Presenter Pattern
+Presenters (`DashboardPresenter`, `SetupWizardPresenter`, etc.) are toolkit-agnostic and owned by `AppController`. They access the engine via `AppServices` and communicate back to the shell via `AppBridge`. QML files in `src/ui/qml/` are compiled into the binary by `qt_add_qml_module`.
+
+### Known Gaps (do not paper over)
+- SOFA loading is a stub — always falls back to synthetic HRTF.
+- `tracker_host` config field is logged but the socket binds to `INADDR_ANY`.
+- `output_channels` in JSON is ignored; output is hardcoded to 2 channels.
+- `DeviceManager::validateSelection()` exists but is not called before opening the audio stream.

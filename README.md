@@ -386,8 +386,3 @@ Route simulator 7.1 audio through a virtual cable into SHT:
 ## License
 
 MIT
-
-
-os input a serem selecionados devem ser aplicações (só se for possível extrair o audio direto delas) ou sempre deve ser uma saida virtual de audio derada pelo app, 
-onde o usuário roteia o áudio do simulador ou o proprio sistema para essa saída virtual.
-apenas a saida que podemos configurar é a de fones de ouvido, onde o usuário conecta seus fones ou caixas de som.
