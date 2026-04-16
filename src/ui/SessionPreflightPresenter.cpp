@@ -97,7 +97,42 @@ void SessionPreflightPresenter::run() {
         vm_.items.push_back(std::move(trackerItem));
     }
 
-    // 6. Pipeline engine (required)
+    // 6. Exclusive output mode (recommended for Games mode)
+    {
+#ifdef _WIN32
+        // Resolve the actual output device index (PortAudio default if -1).
+        const int outIdx = config_.engine.outputDevice;
+        const int resolvedOutIdx = (outIdx < 0) ? Pa_GetDefaultOutputDevice() : outIdx;
+
+        // Find the selected output device to check if it supports WASAPI exclusive mode.
+        bool outputSupportsExclusive = false;
+        for (const auto& d : deviceMgr_.devices()) {
+            if (d.index == resolvedOutIdx && d.maxOutputChannels >= 2) {
+                outputSupportsExclusive = d.supportsExclusive;
+                break;
+            }
+        }
+        const bool exclusiveEnabled = config_.engine.exclusiveOutput;
+        const bool exclusiveOk = exclusiveEnabled && outputSupportsExclusive;
+        std::string exclDetail;
+        std::string exclRem;
+        if (exclusiveOk) {
+            exclDetail = "WASAPI exclusive mode is enabled — Windows audio is blocked from reaching headphones.";
+        } else if (exclusiveEnabled && !outputSupportsExclusive) {
+            exclDetail = "exclusive_output is enabled but the selected output device is not a WASAPI device.";
+            exclRem    = "Select a WASAPI output device (not ASIO/WDM-KS) for exclusive mode to take effect.";
+        } else {
+            exclDetail = "exclusive_output is disabled: Windows audio may bypass spatial processing and reach headphones directly.";
+            exclRem    = "Set engine.audio.exclusive_output=true in config to ensure headphones receive only the processed binaural output.";
+        }
+        vm_.items.push_back(checkFromReadiness(
+            "exclusive-output", "Exclusive Output (WASAPI)",
+            exclusiveOk, exclDetail, exclRem,
+            false));  // not required — shared mode still works, but spatial effect may be degraded
+#endif
+    }
+
+    // 7. Pipeline engine (required)
     {
         auto ps    = services_.pipelineStatus();
         bool engOk = !ps.lastError.empty() ? false : true;

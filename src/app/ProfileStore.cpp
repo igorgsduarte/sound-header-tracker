@@ -21,6 +21,7 @@ std::vector<AppProfile> ProfileStore::loadAll(const AppConfig& config) const {
         ap.audio.sampleRate     = config.engine.sampleRate;
         ap.audio.bufferSize     = config.engine.bufferSize;
         ap.audio.hrtfPath       = config.engine.hrtfPath;
+        ap.audio.exclusiveOutput = config.engine.exclusiveOutput;
 
         // Use mode-required input channels if defined; otherwise fall back to engine config.
         const ModeRequirements req = requirementsFor(ap.mode);

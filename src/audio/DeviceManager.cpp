@@ -1,6 +1,9 @@
 #include "audio/DeviceManager.h"
 
 #include <portaudio.h>
+#ifdef _WIN32
+#include <pa_win_wasapi.h>
+#endif
 
 #include <cstdio>
 #include <cstring>
@@ -17,6 +20,10 @@ bool DeviceManager::refresh() {
         return false;
     }
 
+#ifdef _WIN32
+    const PaHostApiIndex wasapiIdx = Pa_HostApiTypeIdToHostApiIndex(paWASAPI);
+#endif
+
     for (int i = 0; i < numDevices; ++i) {
         const PaDeviceInfo* info = Pa_GetDeviceInfo(i);
         if (!info) continue;
@@ -28,7 +35,11 @@ bool DeviceManager::refresh() {
         d.maxOutputChannels   = info->maxOutputChannels;
         d.defaultSampleRate   = info->defaultSampleRate;
         d.supportsASIO        = (d.name.find("ASIO") != std::string::npos);
-        d.supportsExclusive   = false; // WASAPI exclusive set via flags
+#ifdef _WIN32
+        d.supportsExclusive   = (wasapiIdx >= 0 && info->hostApi == wasapiIdx);
+#else
+        d.supportsExclusive   = false;
+#endif
 
         devices_.push_back(std::move(d));
     }
