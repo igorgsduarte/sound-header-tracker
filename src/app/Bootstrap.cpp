@@ -3,7 +3,7 @@
 #include "app/Config.h"
 #include "app/Validation.h"
 #ifdef _WIN32
-#include "ui/Win32AppShell.h"
+#include "ui/ImGuiAppShell.h"
 #endif
 
 #include <cstdio>
@@ -122,7 +122,7 @@ int runBootstrap(const BootstrapOptions& options) {
     }
 
 #ifdef _WIN32
-    return runWin32AppShell(configResult.config, configPath, configResult.report);
+    return runImGuiAppShell(configResult.config, configPath, configResult.report);
 #else
     std::fprintf(stderr, "SHT now requires the graphical shell, which is currently implemented for Windows builds.\n");
     if (!configResult.report.issues.empty()) {

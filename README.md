@@ -240,7 +240,10 @@ Edit `config/config.json` before running:
     }
   },
   "app": {
-    "debug_logging": false
+    "debug_logging": false,
+    "windows": {
+      "preferred_gui_stack": "qt6-widgets"
+    }
   },
   "profiles": {
     "active_profile_id": "default-music",
@@ -273,8 +276,71 @@ Edit `config/config.json` before running:
 | `engine.tracking.port` | UDP port OpenTrack sends orientation packets to. |
 | `engine.hrtf.path` | Path to a CIPIC directory or SOFA file (empty = synthetic HRTF). |
 | `app.debug_logging` | Print orientation and latency diagnostics to stderr. |
+| `app.windows.preferred_gui_stack` | Advanced/prepared metadata for the Windows GUI stack selection. |
+| `profiles.active_profile_id` | ID of the profile selected on startup. |
+| `profiles.items[].id` | Stable identifier of a saved profile. |
+| `profiles.items[].name` | User-facing profile name. |
+| `profiles.items[].mode` | Profile mode: `music` or `games`. |
+| `profiles.items[].tracking_enabled` | Enables tracking for that profile. |
 
 Legacy flat configs are accepted and migrated in memory on load.
+
+---
+
+## User-adjustable settings
+
+SHT currently exposes user-manipulable settings in two places: the main graphical shell and `config/config.json`.
+
+### Settings available in the current GUI
+
+| Surface | Setting | Effect |
+|-----|-----|-------------|
+| Guided Setup | **Input device** | Selects the capture device used as the app input. |
+| Guided Setup | **Output device** | Selects the playback device used for headphones/speakers. |
+| Guided Setup | **Tracker host** | Sets the OpenTrack UDP host used by the active configuration. |
+| Guided Setup | **Tracker port** | Sets the OpenTrack UDP port used by the active configuration. |
+| Guided Setup | **HRTF path** | Points to a custom CIPIC/SOFA asset; empty keeps the built-in synthetic fallback. |
+| Guided Setup | **Tracking enabled** | Persists whether the active profile should use head tracking. |
+| Dashboard | **Start audio / Stop audio** | Turns the processing pipeline on or off for the active profile. |
+| Dashboard | **Run validation** | Re-runs startup validation using the current config and devices. |
+| Dashboard | **Guided setup** | Reopens the setup flow to change persisted startup settings. |
+| Safe Mode | **Retry** | Re-runs bootstrap after the user fixes the environment or config. |
+
+### Persisted settings in `config/config.json`
+
+| Key | Type / Typical values | What the user changes |
+|-----|-----|-------------|
+| `schema_version` | `2` | Config schema marker. Treat as technical metadata; only change during schema migration. |
+| `engine.audio.sample_rate` | `22050`, `44100`, `48000`, `88200`, `96000` | Audio sample rate used by the pipeline. |
+| `engine.audio.buffer_size` | `16..512` (`64` recommended) | Callback block size / latency tradeoff. |
+| `engine.audio.input_device` | device index or `-1` | Input device selection. |
+| `engine.audio.output_device` | device index or `-1` | Output device selection. |
+| `engine.audio.input_channels` | `1`, `2`, or `8` depending on mode | Expected number of input channels. |
+| `engine.audio.output_channels` | usually `2` | Output channel count exposed by the engine. |
+| `engine.tracking.host` | e.g. `127.0.0.1` | OpenTrack bind/receive host. |
+| `engine.tracking.port` | e.g. `4242` | OpenTrack UDP port. |
+| `engine.hrtf.path` | empty or filesystem path | Custom HRTF asset location. |
+| `app.debug_logging` | `true` / `false` | Enables diagnostic logging for shell/engine debugging. |
+| `app.windows.preferred_gui_stack` | `"qt6-widgets"` | Advanced/prepared Windows UI-stack metadata; not a day-to-day tuning control. |
+| `profiles.active_profile_id` | profile ID | Chooses which saved profile becomes active on startup. |
+| `profiles.items[].id` | string | Internal identifier for a profile. |
+| `profiles.items[].name` | string | Name shown to the user for that profile. |
+| `profiles.items[].mode` | `music` or `games` | Defines the operating mode for the profile. |
+| `profiles.items[].tracking_enabled` | `true` / `false` | Enables or disables tracking for that saved profile. |
+
+### Presenter-level settings already modeled in code
+
+These settings exist in the presenter layer and are candidates for richer settings screens, but they are **not all wired into the current main window yet**:
+
+| Area | Setting |
+|-----|-----|
+| Audio routing | Sample rate, buffer size, input channels, output channels, HRTF path |
+| Tracking | Enabled, host, port, smoothing factor, sensitivity scale, connection test |
+| Music mode | Head-locked toggle, optional tracking, bypass / A-B comparison |
+| Games mode | Default preset, preflight-on-start, virtual-device requirement |
+| Diagnostics | Debug logging, latency readout, safe-mode tooling |
+
+When documenting or editing configs manually, treat the **GUI table** as the currently exposed product surface and the **JSON table** as the full persisted configuration surface.
 
 ---
 
@@ -320,3 +386,8 @@ Route simulator 7.1 audio through a virtual cable into SHT:
 ## License
 
 MIT
+
+
+os input a serem selecionados devem ser aplicações (só se for possível extrair o audio direto delas) ou sempre deve ser uma saida virtual de audio derada pelo app, 
+onde o usuário roteia o áudio do simulador ou o proprio sistema para essa saída virtual.
+apenas a saida que podemos configurar é a de fones de ouvido, onde o usuário conecta seus fones ou caixas de som.

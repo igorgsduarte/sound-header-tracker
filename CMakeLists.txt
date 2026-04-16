@@ -93,6 +93,29 @@ else()
 endif()
 
 # ─────────────────────────────────────────────────────────────────────────────
+# Dear ImGui (Win32 + OpenGL3 backend)
+# ─────────────────────────────────────────────────────────────────────────────
+set(IMGUI_DIR ${CMAKE_CURRENT_SOURCE_DIR}/extern/imgui)
+set(IMPLOT_DIR ${CMAKE_CURRENT_SOURCE_DIR}/extern/implot)
+
+add_library(imgui STATIC
+    ${IMGUI_DIR}/imgui.cpp
+    ${IMGUI_DIR}/imgui_draw.cpp
+    ${IMGUI_DIR}/imgui_tables.cpp
+    ${IMGUI_DIR}/imgui_widgets.cpp
+    ${IMGUI_DIR}/backends/imgui_impl_win32.cpp
+    ${IMGUI_DIR}/backends/imgui_impl_opengl3.cpp
+)
+target_include_directories(imgui PUBLIC ${IMGUI_DIR} ${IMGUI_DIR}/backends)
+
+add_library(implot STATIC
+    ${IMPLOT_DIR}/implot.cpp
+    ${IMPLOT_DIR}/implot_items.cpp
+)
+target_include_directories(implot PUBLIC ${IMPLOT_DIR})
+target_link_libraries(implot PUBLIC imgui)
+
+# ─────────────────────────────────────────────────────────────────────────────
 # Source files
 # ─────────────────────────────────────────────────────────────────────────────
 set(SHT_SOURCES
@@ -131,6 +154,18 @@ set(SHT_SOURCES
     src/app/VirtualDeviceValidator.cpp
     src/ui/TrackingConfigPresenter.cpp
     src/ui/SessionPreflightPresenter.cpp
+    # Design system — shared widgets and theme
+    src/ui/design/Theme.cpp
+    src/ui/design/Widgets.cpp
+    src/ui/design/RadarComponent.cpp
+    # Screens
+    src/ui/screens/SplashScreen.cpp
+    src/ui/screens/DashboardScreen.cpp
+    src/ui/screens/AdvancedSettingsScreen.cpp
+    src/ui/screens/DiagnosticsScreen.cpp
+    src/ui/screens/SetupWizardScreen.cpp
+    src/ui/screens/SafeModeScreen.cpp
+    src/ui/screens/NavigationBar.cpp
 )
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -141,12 +176,17 @@ add_library(sht_lib STATIC ${SHT_SOURCES})
 target_include_directories(sht_lib
     PUBLIC
         ${CMAKE_CURRENT_SOURCE_DIR}/src
+        ${CMAKE_CURRENT_SOURCE_DIR}/extern/imgui
+        ${CMAKE_CURRENT_SOURCE_DIR}/extern/imgui/backends
+        ${CMAKE_CURRENT_SOURCE_DIR}/extern/implot
 )
 
 target_link_libraries(sht_lib
     PUBLIC
         Eigen3::Eigen
         nlohmann_json::nlohmann_json
+        imgui
+        implot
     PRIVATE
         portaudio
 )
@@ -191,7 +231,7 @@ else()
 endif()
 
 if(WIN32)
-    target_sources(sht PRIVATE src/ui/Win32AppShell.cpp)
+    target_sources(sht PRIVATE src/ui/ImGuiAppShell.cpp)
 endif()
 
 target_link_libraries(sht
@@ -201,7 +241,7 @@ target_link_libraries(sht
 )
 
 if(WIN32)
-    target_link_libraries(sht PRIVATE user32 gdi32)
+    target_link_libraries(sht PRIVATE user32 gdi32 opengl32 imm32 dwmapi)
 endif()
 
 target_compile_options(sht PRIVATE
