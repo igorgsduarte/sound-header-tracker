@@ -100,6 +100,11 @@ public:
                           const std::string& hrtfPath,
                           bool trackingEnabled);
 
+    // Update audio engine settings (sampleRate, bufferSize, smoothingFactor) in-memory.
+    // Does not restart the pipeline; a restart is required for sampleRate/bufferSize changes
+    // to take effect. Call persistConfig() afterwards to save to disk.
+    void applyAudioSettings(double sampleRate, int bufferSize, float smoothingFactor);
+
     // Persist the in-memory config to configPath_.
     // Returns false if the write fails.
     [[nodiscard]] bool persistConfig() const;

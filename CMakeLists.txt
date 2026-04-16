@@ -8,6 +8,11 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
+# Qt MOC/RCC auto-generation
+set(CMAKE_AUTOMOC ON)
+set(CMAKE_AUTORCC ON)
+set(CMAKE_AUTOUIC ON)
+
 if(NOT CMAKE_BUILD_TYPE)
     set(CMAKE_BUILD_TYPE Release)
 endif()
@@ -27,6 +32,10 @@ endif()
 # ─────────────────────────────────────────────────────────────────────────────
 # Dependencies
 # ─────────────────────────────────────────────────────────────────────────────
+
+# Qt6 (cross-platform QML UI)
+find_package(Qt6 REQUIRED COMPONENTS Core Gui Quick Qml QuickControls2)
+message(STATUS "Qt6 found: ${Qt6_VERSION}")
 
 # Eigen (header-only)
 # Accept any Eigen3 version provided by the system/vcpkg (vcpkg installed Eigen 5+)
@@ -103,9 +112,13 @@ add_library(imgui STATIC
     ${IMGUI_DIR}/imgui_draw.cpp
     ${IMGUI_DIR}/imgui_tables.cpp
     ${IMGUI_DIR}/imgui_widgets.cpp
-    ${IMGUI_DIR}/backends/imgui_impl_win32.cpp
-    ${IMGUI_DIR}/backends/imgui_impl_opengl3.cpp
 )
+if(WIN32)
+    target_sources(imgui PRIVATE
+        ${IMGUI_DIR}/backends/imgui_impl_win32.cpp
+        ${IMGUI_DIR}/backends/imgui_impl_opengl3.cpp
+    )
+endif()
 target_include_directories(imgui PUBLIC ${IMGUI_DIR} ${IMGUI_DIR}/backends)
 
 add_library(implot STATIC
@@ -222,26 +235,56 @@ target_compile_options(sht_lib PRIVATE
 )
 
 # ─────────────────────────────────────────────────────────────────────────────
-# Main executable (GUI-first)
+# Main executable (Qt QML GUI)
 # ─────────────────────────────────────────────────────────────────────────────
 if(WIN32)
-    add_executable(sht WIN32 src/main.cpp)
+    qt_add_executable(sht WIN32 src/main.cpp
+        src/ui/QtQmlAppShell.cpp
+        src/ui/AppBridge.cpp
+    )
 else()
-    add_executable(sht src/main.cpp)
+    qt_add_executable(sht src/main.cpp
+        src/ui/QtQmlAppShell.cpp
+        src/ui/AppBridge.cpp
+    )
 endif()
 
-if(WIN32)
-    target_sources(sht PRIVATE src/ui/ImGuiAppShell.cpp)
-endif()
+qt_add_qml_module(sht
+    URI SHT
+    VERSION 1.0
+    QML_FILES
+        src/ui/qml/MainWindow.qml
+        src/ui/qml/ConfigWindow.qml
+        src/ui/qml/components/IconButton.qml
+        src/ui/qml/components/CustomComboBox.qml
+        src/ui/qml/components/CustomTextField.qml
+        src/ui/qml/components/CustomSlider.qml
+        src/ui/qml/components/SegmentedControl.qml
+        src/ui/qml/components/VisualizationCanvas.qml
+    RESOURCES
+        src/assets/active-icon.png
+        src/assets/active-on-icon.png
+        src/assets/Settings-icon.png
+        src/assets/close-windows.png
+        src/assets/close-windows-hover.png
+        src/assets/radar-background.png
+        src/assets/slide-knob.png
+        src/assets/sound\ box.png
+)
 
 target_link_libraries(sht
     PRIVATE
         sht_lib
         portaudio
+        Qt6::Core
+        Qt6::Gui
+        Qt6::Quick
+        Qt6::Qml
+        Qt6::QuickControls2
 )
 
 if(WIN32)
-    target_link_libraries(sht PRIVATE user32 gdi32 opengl32 imm32 dwmapi)
+    target_link_libraries(sht PRIVATE user32 gdi32 imm32 dwmapi)
 endif()
 
 target_compile_options(sht PRIVATE

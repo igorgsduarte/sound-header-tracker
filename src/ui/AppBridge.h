@@ -1,0 +1,118 @@
+#pragma once
+
+#include "app/Config.h"
+#include "ui/AppController.h"
+#include "ui/AppStateMachine.h"
+
+#include <QObject>
+#include <QStringList>
+#include <QTimer>
+#include <QVariantList>
+#include <QString>
+#include <memory>
+#include <string>
+
+namespace sht {
+
+// ─────────────────────────────────────────────────────────────────────────────
+// AppBridge
+//
+// QObject bridge between the C++ backend and QML frontend.
+// Exposes AppController state as Q_PROPERTYs, Q_INVOKABLEs, and signals.
+// Register as a QML context property ("appBridge") before loading MainWindow.qml.
+// ─────────────────────────────────────────────────────────────────────────────
+class AppBridge : public QObject {
+    Q_OBJECT
+
+    // Processing state
+    Q_PROPERTY(bool processingEnabled READ processingEnabled NOTIFY processingEnabledChanged)
+
+    // Device / audio config
+    Q_PROPERTY(int outputDeviceIndex READ outputDeviceIndex NOTIFY outputDeviceIndexChanged)
+    Q_PROPERTY(QStringList availableDevices READ availableDevices NOTIFY availableDevicesChanged)
+    Q_PROPERTY(double sampleRate READ sampleRate NOTIFY sampleRateChanged)
+    Q_PROPERTY(int bufferSize READ bufferSize NOTIFY bufferSizeChanged)
+
+    // Tracking config
+    Q_PROPERTY(QString trackerHost READ trackerHost NOTIFY trackerHostChanged)
+    Q_PROPERTY(int trackerPort READ trackerPort NOTIFY trackerPortChanged)
+
+    // HRTF
+    Q_PROPERTY(QString hrtfPath READ hrtfPath NOTIFY hrtfPathChanged)
+
+    // Smoothing
+    Q_PROPERTY(double smoothingFactor READ smoothingFactor NOTIFY smoothingFactorChanged)
+
+    // Profile mode
+    Q_PROPERTY(QString activeMode READ activeMode NOTIFY activeModeChanged)
+
+    // True when an output device has been selected
+    Q_PROPERTY(bool configValid READ configValid NOTIFY configValidChanged)
+
+public:
+    explicit AppBridge(AppConfig config, std::string configPath, QObject* parent = nullptr);
+    ~AppBridge() override;
+
+    // ── Property getters ─────────────────────────────────────────────────────
+    [[nodiscard]] bool        processingEnabled() const;
+    [[nodiscard]] int         outputDeviceIndex() const;
+    [[nodiscard]] QStringList availableDevices()  const;
+    [[nodiscard]] double      sampleRate()        const;
+    [[nodiscard]] int         bufferSize()        const;
+    [[nodiscard]] QString     trackerHost()       const;
+    [[nodiscard]] int         trackerPort()       const;
+    [[nodiscard]] QString     hrtfPath()          const;
+    [[nodiscard]] double      smoothingFactor()   const;
+    [[nodiscard]] QString     activeMode()        const;
+    [[nodiscard]] bool        configValid()       const;
+
+    // ── Invokable methods ─────────────────────────────────────────────────────
+    Q_INVOKABLE void toggleProcessing();
+    Q_INVOKABLE void saveConfig();
+    Q_INVOKABLE void setOutputDevice(int index);
+    Q_INVOKABLE void setSampleRate(double rate);
+    Q_INVOKABLE void setBufferSize(int size);
+    Q_INVOKABLE void setTrackerHost(QString host);
+    Q_INVOKABLE void setTrackerPort(int port);
+    Q_INVOKABLE void setHrtfPath(QString path);
+    Q_INVOKABLE void setSmoothingFactor(double v);
+    Q_INVOKABLE void setMode(QString mode);
+
+signals:
+    void processingEnabledChanged();
+    void outputDeviceIndexChanged();
+    void availableDevicesChanged();
+    void sampleRateChanged();
+    void bufferSizeChanged();
+    void trackerHostChanged();
+    void trackerPortChanged();
+    void hrtfPathChanged();
+    void smoothingFactorChanged();
+    void activeModeChanged();
+    void configValidChanged();
+
+    // Emitted at ~20 Hz for the visualization canvas.
+    // sources: list of maps with keys "azimuth", "elevation", "intensity", "color"
+    void radarUpdated(QVariantList sources, float yaw, float pitch);
+
+private:
+    void startRadarTimer();
+    void onRadarTick();
+
+    AppStateMachine           stateMachine_;
+    std::unique_ptr<AppController> controller_;
+
+    // Pending edits (applied on saveConfig())
+    int     pendingOutputDevice_;
+    double  pendingSampleRate_;
+    int     pendingBufferSize_;
+    QString pendingTrackerHost_;
+    int     pendingTrackerPort_;
+    QString pendingHrtfPath_;
+    double  pendingSmoothingFactor_;
+    QString pendingMode_;
+
+    QTimer radarTimer_;
+};
+
+} // namespace sht

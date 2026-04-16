@@ -270,6 +270,12 @@ void AppController::applyConfigDelta(int               inputDevice,
     }
 }
 
+void AppController::applyAudioSettings(double sampleRate, int bufferSize, float smoothingFactor) {
+    config_.engine.sampleRate      = sampleRate;
+    config_.engine.bufferSize      = bufferSize;
+    config_.engine.smoothingFactor = smoothingFactor;
+}
+
 bool AppController::persistConfig() const {
     json root;
     root["schema_version"] = config_.schemaVersion;
@@ -280,6 +286,8 @@ bool AppController::persistConfig() const {
     root["engine"]["audio"]["output_device"]   = config_.engine.outputDevice;
     root["engine"]["audio"]["input_channels"]  = config_.engine.inputChannels;
     root["engine"]["audio"]["output_channels"] = config_.engine.outputChannels;
+    root["engine"]["audio"]["exclusive_output"] = config_.engine.exclusiveOutput;
+    root["engine"]["audio"]["smoothing_factor"] = config_.engine.smoothingFactor;
 
     root["engine"]["tracking"]["host"]                = config_.engine.trackerHost;
     root["engine"]["tracking"]["port"]                = config_.engine.trackerPort;
