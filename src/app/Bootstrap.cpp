@@ -2,9 +2,7 @@
 
 #include "app/Config.h"
 #include "app/Validation.h"
-#ifdef _WIN32
-#include "ui/ImGuiAppShell.h"
-#endif
+#include "ui/QtQmlAppShell.h"
 
 #include <cstdio>
 #include <filesystem>
@@ -18,33 +16,6 @@
 namespace sht {
 
 namespace {
-
-std::string formatValidationReport(const ValidationReport& report) {
-    if (report.issues.empty()) {
-        return "No validation issues were reported.";
-    }
-
-    std::string text;
-    for (const auto& issue : report.issues) {
-        text += "[";
-        text += toString(issue.status);
-        text += "] ";
-        text += issue.summary;
-        text += "\n";
-        if (!issue.detail.empty()) {
-            text += "  Detail: ";
-            text += issue.detail;
-            text += "\n";
-        }
-        if (!issue.remediation.empty()) {
-            text += "  Fix: ";
-            text += issue.remediation;
-            text += "\n";
-        }
-        text += "\n";
-    }
-    return text;
-}
 
 std::filesystem::path moduleDirectory() {
 #ifdef _WIN32
@@ -62,15 +33,6 @@ std::filesystem::path moduleDirectory() {
 std::string toPreferredString(const std::filesystem::path& path) {
     return path.lexically_normal().make_preferred().string();
 }
-
-#ifdef _WIN32
-void showStartupErrorDialog(const ValidationReport& report) {
-    const std::string body =
-        "SHT could not start the graphical interface because the configuration is invalid.\n\n" +
-        formatValidationReport(report);
-    MessageBoxA(nullptr, body.c_str(), "SHT startup failed", MB_OK | MB_ICONERROR);
-}
-#endif
 
 std::string resolveConfigPath(const std::string& explicitPath) {
     if (!explicitPath.empty()) {
@@ -113,23 +75,11 @@ int runBootstrap(const BootstrapOptions& options) {
     const std::string configPath = resolveConfigPath(options.configPath);
     const ConfigLoadResult configResult = loadAppConfig(configPath);
     if (configResult.report.hasBlockingIssues()) {
-#ifdef _WIN32
-        showStartupErrorDialog(configResult.report);
-#else
         printValidationReport(configResult.report);
-#endif
         return 1;
     }
 
-#ifdef _WIN32
-    return runImGuiAppShell(configResult.config, configPath, configResult.report);
-#else
-    std::fprintf(stderr, "SHT now requires the graphical shell, which is currently implemented for Windows builds.\n");
-    if (!configResult.report.issues.empty()) {
-        printValidationReport(configResult.report);
-    }
-    return 1;
-#endif
+    return runQtQmlAppShell(configResult.config, configPath, configResult.report);
 }
 
 void requestBootstrapStop() noexcept {

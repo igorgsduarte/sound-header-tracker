@@ -22,6 +22,8 @@ struct EngineConfig {
     // When true, the output device is opened in WASAPI exclusive mode on Windows
     // so that only the processed audio from this app reaches the headphones.
     bool        exclusiveOutput = false;
+    // Head-tracking smoothing factor (0.0 = no smoothing, 1.0 = maximum).
+    float       smoothingFactor = 0.5f;
 };
 
 struct AppPreferences {
