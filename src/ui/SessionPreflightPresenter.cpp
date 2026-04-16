@@ -3,6 +3,7 @@
 #include "app/GameModeReadiness.h"
 #include "app/VirtualDeviceValidator.h"
 
+#include <portaudio.h>
 #include <sstream>
 
 namespace sht {

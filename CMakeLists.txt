@@ -249,9 +249,13 @@ else()
     )
 endif()
 
+qt_policy(SET QTP0001 OLD)
+qt_policy(SET QTP0004 OLD)
+
 qt_add_qml_module(sht
     URI SHT
     VERSION 1.0
+    RESOURCE_PREFIX "/"
     QML_FILES
         src/ui/qml/MainWindow.qml
         src/ui/qml/ConfigWindow.qml

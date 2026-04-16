@@ -78,7 +78,7 @@ bool AudioEngine::open(const AudioConfig& cfg) {
                 wasapiOutInfo_.size        = sizeof(PaWasapiStreamInfo);
                 wasapiOutInfo_.hostApiType = paWASAPI;
                 wasapiOutInfo_.version     = 1;
-                wasapiOutInfo_.flags       = paWasapiExclusive;
+                wasapiOutInfo_.flags       = paWinWasapiExclusive;
                 outParams_.hostApiSpecificStreamInfo = &wasapiOutInfo_;
                 std::fprintf(stderr, "[AudioEngine] WASAPI exclusive mode enabled for output\n");
             } else {

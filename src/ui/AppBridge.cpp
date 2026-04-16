@@ -72,7 +72,7 @@ double AppBridge::smoothingFactor() const {
 QString AppBridge::activeMode() const {
     const auto profile = controller_->activeProfile();
     if (profile.has_value()) {
-        return QString::fromStdString(profile->mode);
+        return QString::fromStdString(toString(profile->mode));
     }
     return QStringLiteral("music");
 }
@@ -157,7 +157,7 @@ void AppBridge::setMode(QString mode) {
     // Switch to matching profile if one exists
     const auto profiles = controller_->listProfiles();
     for (const auto& p : profiles) {
-        if (QString::fromStdString(p.mode) == pendingMode_) {
+        if (QString::fromStdString(toString(p.mode)) == pendingMode_) {
             controller_->switchToProfile(p.id);
             break;
         }
