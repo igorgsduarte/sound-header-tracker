@@ -55,6 +55,7 @@ void renderStepIndicator(const WizardViewModel& vm) {
 }
 
 void renderStepContent(const WizardStepViewModel& step,
+                       OperatingMode               mode,
                        const std::vector<AudioDeviceInfo>& inputDevices,
                        const std::vector<AudioDeviceInfo>& outputDevices,
                        int& selectedInputIdx,
@@ -84,7 +85,11 @@ void renderStepContent(const WizardStepViewModel& step,
         ImGui::Spacing();
         SectionHeader("Select Devices");
 
-        ImGui::TextColored(kColorTextSecondary, "Input Device");
+        const char* inputLabel  = (mode == OperatingMode::Games)
+            ? "Virtual Audio Source" : "Audio Source";
+        const char* outputLabel = "Headphones / Speakers";
+
+        ImGui::TextColored(kColorTextSecondary, "%s", inputLabel);
         ImGui::SetNextItemWidth(-1);
         const char* inPrev = (selectedInputIdx >= 0 &&
                               selectedInputIdx < static_cast<int>(inputDevices.size()))
@@ -97,8 +102,9 @@ void renderStepContent(const WizardStepViewModel& step,
                 if (ImGui::Selectable(inputDevices[static_cast<std::size_t>(i)].name.c_str(), sel)) {
                     selectedInputIdx = i;
                     outEvt.action        = WizardAction::DeviceSelectionChanged;
-                    outEvt.inputDevIdx   = i;
-                    outEvt.outputDevIdx  = selectedOutputIdx;
+                    outEvt.inputDevIdx   = inputDevices[static_cast<std::size_t>(i)].index;
+                    outEvt.outputDevIdx  = (selectedOutputIdx >= 0 && selectedOutputIdx < static_cast<int>(outputDevices.size()))
+                        ? outputDevices[static_cast<std::size_t>(selectedOutputIdx)].index : -1;
                 }
                 if (sel) ImGui::SetItemDefaultFocus();
                 ImGui::PopID();
@@ -107,7 +113,7 @@ void renderStepContent(const WizardStepViewModel& step,
         }
 
         ImGui::Spacing();
-        ImGui::TextColored(kColorTextSecondary, "Output Device");
+        ImGui::TextColored(kColorTextSecondary, "%s", outputLabel);
         ImGui::SetNextItemWidth(-1);
         const char* outPrev = (selectedOutputIdx >= 0 &&
                                selectedOutputIdx < static_cast<int>(outputDevices.size()))
@@ -120,8 +126,9 @@ void renderStepContent(const WizardStepViewModel& step,
                 if (ImGui::Selectable(outputDevices[static_cast<std::size_t>(i)].name.c_str(), sel)) {
                     selectedOutputIdx = i;
                     outEvt.action        = WizardAction::DeviceSelectionChanged;
-                    outEvt.inputDevIdx   = selectedInputIdx;
-                    outEvt.outputDevIdx  = i;
+                    outEvt.inputDevIdx   = (selectedInputIdx >= 0 && selectedInputIdx < static_cast<int>(inputDevices.size()))
+                        ? inputDevices[static_cast<std::size_t>(selectedInputIdx)].index : -1;
+                    outEvt.outputDevIdx  = outputDevices[static_cast<std::size_t>(i)].index;
                 }
                 if (sel) ImGui::SetItemDefaultFocus();
                 ImGui::PopID();
@@ -176,7 +183,7 @@ WizardEvent RenderSetupWizard(const WizardViewModel&              vm,
     const float usedY    = ImGui::GetCursorPosY();
     const float contentH = H - usedY - kNavBarH - kPadY;
     ImGui::BeginChild("##wz_content", { -1, contentH });
-    renderStepContent(step, inputDevices, outputDevices,
+    renderStepContent(step, vm.mode, inputDevices, outputDevices,
                       selectedInputIdx, selectedOutputIdx, evt);
     ImGui::EndChild();
 

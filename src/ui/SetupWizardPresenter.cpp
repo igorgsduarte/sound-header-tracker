@@ -33,18 +33,34 @@ static WizardStepViewModel makeWelcomeStep(OperatingMode mode) {
     return s;
 }
 
-static WizardStepViewModel makeAudioDeviceStep() {
+static WizardStepViewModel makeAudioDeviceStep(OperatingMode mode) {
     WizardStepViewModel s;
     s.step  = WizardStep::AudioDevice;
-    s.title = "Audio Device Setup";
-    s.description =
-        "Select the input device (e.g. your virtual audio cable or game loopback) "
-        "and the output device (your headphones).";
-    s.instructions = {
-        "Choose an input device that provides the multi-channel game audio.",
-        "Choose the output device connected to your headphones.",
-        "Both devices should share the same sample rate (48 kHz recommended).",
-    };
+
+    if (mode == OperatingMode::Games) {
+        s.title = "Audio Routing Setup";
+        s.description =
+            "SHT captures the simulator's 7.1 surround output through a virtual audio "
+            "cable. Route your simulator's audio output to the virtual device, then "
+            "select it below as the Virtual Audio Source.";
+        s.instructions = {
+            "Install a virtual audio cable (e.g. VB-Audio Virtual Cable) if you haven't already.",
+            "In your simulator, set the audio output to the virtual cable device.",
+            "Select that virtual cable as the Virtual Audio Source below.",
+            "Select your headphones or speakers as the output.",
+        };
+    } else {
+        s.title = "Audio Source Setup";
+        s.description =
+            "Select the audio source SHT will process and the output device "
+            "(your headphones or speakers) where binaural audio will be rendered.";
+        s.instructions = {
+            "Choose any stereo (or multichannel) audio source as the input.",
+            "Select the headphones or speakers you want to listen on as the output.",
+            "Both devices should share the same sample rate (48 kHz recommended).",
+        };
+    }
+
     s.canSkip    = false;
     s.isComplete = false;
     return s;
@@ -148,7 +164,7 @@ void SetupWizardPresenter::buildSteps(OperatingMode mode) {
     vm_.mode = mode;
     vm_.steps.clear();
     vm_.steps.push_back(makeWelcomeStep(mode));
-    vm_.steps.push_back(makeAudioDeviceStep());
+    vm_.steps.push_back(makeAudioDeviceStep(mode));
     if (mode == OperatingMode::Games) {
         vm_.steps.push_back(makeVirtualDeviceStep());
         vm_.steps.push_back(makeHeadTrackerStep(config_));

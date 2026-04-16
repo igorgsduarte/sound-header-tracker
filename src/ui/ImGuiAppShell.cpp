@@ -224,6 +224,16 @@ int runImGuiAppShell(AppConfig config, std::string configPath,
         if (prof) currentMode = prof->mode;
     }
 
+    // Wizard-specific device lists:
+    //   Input  — only virtual audio sources (enough channels for the mode).
+    //   Output — physical playback devices (any device with stereo output).
+    const int wizMinInputCh = (currentMode == OperatingMode::Games) ? 8 : 2;
+    std::vector<AudioDeviceInfo> wizardInputDevices, wizardOutputDevices;
+    for (const auto& d : allDevices) {
+        if (d.maxInputChannels  >= wizMinInputCh) wizardInputDevices.push_back(d);
+        if (d.maxOutputChannels >= 2)             wizardOutputDevices.push_back(d);
+    }
+
     // ── Presenters ────────────────────────────────────────────────────────────
 
     // Splash
@@ -366,7 +376,7 @@ int runImGuiAppShell(AppConfig config, std::string configPath,
             case AppState::GuidedSetup: {
                 ensureWizard();
                 const auto wizEvt = screens::RenderSetupWizard(
-                    wizardVm, inputDevices, outputDevices,
+                    wizardVm, wizardInputDevices, wizardOutputDevices,
                     wizInputIdx, wizOutputIdx);
 
                 if (wizEvt.action == screens::WizardAction::DeviceSelectionChanged) {
