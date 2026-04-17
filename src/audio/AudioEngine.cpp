@@ -102,17 +102,20 @@ bool AudioEngine::open(const AudioConfig& cfg, const DeviceManager& dm) {
     }
 
     // ── Resolve WASAPI device IDs via DeviceManager ───────────────────────────
-    // For Surround71Binaural the capture source is ALWAYS "SHT Virtual Input"
-    // regardless of the inputDevice config — it is a WaveRT render endpoint that
-    // we open via WASAPI loopback.  inputDevice is only honoured for Music mode.
+    // Both Surround71Binaural (7.1 games) and StereoBinaural (music apps) capture
+    // from "SHT Virtual Input" via WASAPI loopback.  In Music mode the user sets
+    // Chrome / Spotify / etc. to output to "SHT Virtual Input" in Windows Sound
+    // settings; SHT extracts FL/FR and applies the HRTF chain.
+    // inputDevice is only honoured when a specific device index is provided by
+    // the user AND we are in StereoBinaural mode.
     const AudioDeviceInfo* inputInfo =
-        (cfg.engineMode != AudioEngineMode::Surround71Binaural && cfg.inputDevice >= 0)
+        (cfg.engineMode == AudioEngineMode::StereoBinaural && cfg.inputDevice >= 0)
         ? dm.findDevice(cfg.inputDevice) : nullptr;
 
     const AudioDeviceInfo* outputInfo = (cfg.outputDevice >= 0)
         ? dm.findDevice(cfg.outputDevice) : nullptr;
 
-    if (cfg.engineMode != AudioEngineMode::Surround71Binaural &&
+    if (cfg.engineMode == AudioEngineMode::StereoBinaural &&
         cfg.inputDevice >= 0 && !inputInfo) {
         std::fprintf(stderr, "[AudioEngine] Input device index %d not found\n",
                      cfg.inputDevice);
@@ -137,9 +140,10 @@ bool AudioEngine::open(const AudioConfig& cfg, const DeviceManager& dm) {
 
     // ── Open capture device ───────────────────────────────────────────────────
     bool captureIsRender = false;  // true when the capture device is a render endpoint (loopback)
-    if (cfg.engineMode == AudioEngineMode::Surround71Binaural) {
-        // Always find "SHT Virtual Input" by name — it is the WaveRT render endpoint
-        // that games write to.  We capture via WASAPI loopback.
+    if (!inputInfo) {
+        // Default for BOTH modes: capture from "SHT Virtual Input" via loopback.
+        // Games write 7.1 to it; music apps (Chrome, Spotify) write stereo to it
+        // after the user selects "SHT Virtual Input" as their output device.
         const int idx = dm.findByName("SHT Virtual Input");
         const AudioDeviceInfo* d = (idx >= 0) ? dm.findDevice(idx) : nullptr;
         if (d) {
@@ -151,11 +155,9 @@ bool AudioEngine::open(const AudioConfig& cfg, const DeviceManager& dm) {
             enumerator->Release();
             return false;
         }
-    } else if (inputInfo) {
+    } else {
         hr = enumerator->GetDevice(inputInfo->wasapiId.c_str(), &captureDevice_);
         captureIsRender = inputInfo->isRenderEndpoint;
-    } else {
-        hr = enumerator->GetDefaultAudioEndpoint(eCapture, eConsole, &captureDevice_);
     }
     if (FAILED(hr) || !captureDevice_) {
         std::fprintf(stderr, "[AudioEngine] Open capture device failed: 0x%08X\n",
@@ -176,6 +178,7 @@ bool AudioEngine::open(const AudioConfig& cfg, const DeviceManager& dm) {
     // AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM is unreliable with LOOPBACK on many Windows
     // builds; using GetMixFormat() guarantees Initialize() succeeds.
     constexpr REFERENCE_TIME kCaptureBuf = 2000000; // 200 ms
+    int captureChActual = cfg.inputChannels; // actual channel count in the captured buffer
     if (captureIsRender) {
         WAVEFORMATEX* pMixFmt = nullptr;
         hr = captureClient_->GetMixFormat(&pMixFmt);
@@ -184,6 +187,7 @@ bool AudioEngine::open(const AudioConfig& cfg, const DeviceManager& dm) {
                          static_cast<unsigned>(hr));
             close(); enumerator->Release(); return false;
         }
+        captureChActual = pMixFmt->nChannels;
         std::fprintf(stderr, "[AudioEngine] Loopback mix format: %d ch @ %lu Hz fmt=%04X\n",
                      pMixFmt->nChannels, pMixFmt->nSamplesPerSec, pMixFmt->wFormatTag);
         hr = captureClient_->Initialize(AUDCLNT_SHAREMODE_SHARED,
@@ -308,9 +312,10 @@ bool AudioEngine::open(const AudioConfig& cfg, const DeviceManager& dm) {
     }
 
     // ── Store config ──────────────────────────────────────────────────────────
-    engineMode_    = cfg.engineMode;
-    inputChannels_ = cfg.inputChannels;
-    sampleRate_    = cfg.sampleRate;
+    engineMode_       = cfg.engineMode;
+    inputChannels_    = cfg.inputChannels;
+    captureChannels_  = captureChActual;
+    sampleRate_       = cfg.sampleRate;
     lossTimeoutSamples_     = static_cast<uint64_t>(cfg.lossTimeoutMs     * cfg.sampleRate / 1000.0);
     returnToNeutralSamples_ = static_cast<uint64_t>(cfg.returnToNeutralMs * cfg.sampleRate / 1000.0);
     lastSeenGeneration_ = 0;
@@ -382,8 +387,11 @@ void AudioEngine::drainCapture() {
             break;
 
         const auto* src = reinterpret_cast<const float*>(data);
-        const int   ch  = (engineMode_ == AudioEngineMode::Surround71Binaural)
-                              ? static_cast<int>(kSurroundChannels) : inputChannels_;
+        // captureChannels_ = actual channels per frame in the captured buffer.
+        // inputChannels_   = logical channels used by the DSP path (1 or 2 for Music mode).
+        const int stride = captureChannels_;
+        const int ch     = (engineMode_ == AudioEngineMode::Surround71Binaural)
+                               ? static_cast<int>(kSurroundChannels) : inputChannels_;
 
         for (UINT32 f = 0; f < numFrames; ++f) {
             const std::size_t wi = (ringWriteFrame_ % kRingFrames) * kSurroundChannels;
@@ -391,12 +399,14 @@ void AudioEngine::drainCapture() {
                 std::memset(&captureRing_[wi], 0, kSurroundChannels * sizeof(float));
             } else if (engineMode_ == AudioEngineMode::Surround71Binaural) {
                 for (int c = 0; c < ch; ++c)
-                    captureRing_[wi + c] = src[f * ch + c];
+                    captureRing_[wi + c] = src[f * stride + c];
             } else {
-                // Mono/stereo: zero-pad to 8ch
+                // Music mode: extract FL/FR from the loopback buffer (8ch or 2ch),
+                // zero-pad remaining channels so the Ambisonics encoder sees only
+                // a front-stereo source (channels 0 and 1 = front left/right).
                 std::memset(&captureRing_[wi], 0, kSurroundChannels * sizeof(float));
-                captureRing_[wi + 0] = (ch == 1) ? src[f] : src[f * 2 + 0];
-                captureRing_[wi + 1] = (ch == 1) ? src[f] : src[f * 2 + 1];
+                captureRing_[wi + 0] = (ch == 1) ? src[f * stride] : src[f * stride + 0];
+                captureRing_[wi + 1] = (ch == 1) ? src[f * stride] : src[f * stride + 1];
             }
             ++ringWriteFrame_;
         }

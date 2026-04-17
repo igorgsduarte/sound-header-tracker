@@ -60,8 +60,10 @@ struct AudioConfig {
 // encodes to B-format Ambisonics, applies head rotation, binaural renders to
 // the user-selected physical output device (headphones, BT, etc.).
 //
-// Music mode: captures from a physical eCapture device, zero-pads to 8ch,
-// applies the same DSP chain.
+// Music mode: loopback-captures "SHT Virtual Input" (stereo apps output to it),
+// extracts FL/FR channels, zero-pads to 8ch, applies the same DSP chain.
+// The user sets Chrome/Spotify/etc. to output to "SHT Virtual Input" in Windows
+// Sound settings; SHT renders HRTF-processed stereo to the physical headset.
 // ─────────────────────────────────────────────────────────────────────────────
 class AudioEngine {
 public:
@@ -150,6 +152,7 @@ private:
 
     AudioEngineMode engineMode_{AudioEngineMode::Surround71Binaural};
     int             inputChannels_{8};
+    int             captureChannels_{8}; // actual channel count in the WASAPI capture buffer
     double          sampleRate_{48000.0};
     uint64_t        lossTimeoutSamples_{24000};    // 500 ms @ 48 kHz
     uint64_t        returnToNeutralSamples_{72000}; // 1500 ms @ 48 kHz
