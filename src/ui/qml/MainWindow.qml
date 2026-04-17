@@ -366,7 +366,7 @@ ApplicationWindow {
 
             Text {
                 anchors.centerIn: parent
-                text: "DSP: " + bridge.dspLatencyMs.toFixed(2) + " ms  |  Dropouts: " + bridge.dropoutCount
+                text: "DSP: " + bridge.dspLatencyMs.toFixed(2) + " ms \u2014 Dropouts: " + bridge.dropoutCount
                 color: bridge.dropoutCount > 0 ? "#FFC107" : "#8E8E93"
                 font.pixelSize: 10
                 font.family: "monospace"

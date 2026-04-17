@@ -191,7 +191,7 @@ static void test_spatial_radar_add_source_limit() {
 // Device validation — Onda 8.1
 // ─────────────────────────────────────────────────────────────────────────────
 
-static void test_invalid_device_index_blocked_by_devicesConfigured() {
+static void test_devicesConfigured_rejects_invalid_device_index() {
     // When an out-of-range device index is explicitly selected on the DeviceManager
     // (not just stored in config), devicesConfigured() must return false because
     // findDevice() won't find it in an empty list.
@@ -211,7 +211,7 @@ static void test_invalid_device_index_blocked_by_devicesConfigured() {
     EXPECT_TRUE(!ctrl.enableProcessing());
 }
 
-static void test_default_device_index_not_configured_until_initialised() {
+static void test_minus_one_device_index_is_always_valid() {
     // DeviceManager at -1 means "use system default" — always acceptable.
     // This is the expected state before the user explicitly selects a device.
     AppStateMachine sm;
@@ -272,8 +272,8 @@ int main() {
     test_spatial_radar_add_source_limit();
 
     // Device validation and tracker failure tests (Onda 8.1)
-    test_invalid_device_index_blocked_by_devicesConfigured();
-    test_default_device_index_not_configured_until_initialised();
+    test_devicesConfigured_rejects_invalid_device_index();
+    test_minus_one_device_index_is_always_valid();
     test_tracker_failure_does_not_block_validation();
     test_config_safe_defaults_use_minus_one_devices();
 

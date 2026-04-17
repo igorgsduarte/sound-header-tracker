@@ -259,11 +259,11 @@ int AudioEngine::onAudio(const float* input, float* output, unsigned long frames
                 const uint64_t decaySamples = staleSamples_ - lossTimeoutSamples_;
                 const float alpha = static_cast<float>(decaySamples) /
                                     static_cast<float>(returnToNeutralSamples_);
-                const float t = alpha < 1.0f ? alpha : 1.0f;
+                const float decay = 1.0f - (alpha < 1.0f ? alpha : 1.0f);
                 // Linear lerp toward (0,0,0).
-                smoothOrientation_.yaw   *= (1.0f - t);
-                smoothOrientation_.pitch *= (1.0f - t);
-                smoothOrientation_.roll  *= (1.0f - t);
+                smoothOrientation_.yaw   *= decay;
+                smoothOrientation_.pitch *= decay;
+                smoothOrientation_.roll  *= decay;
             }
         }
         orientation = smoothOrientation_;

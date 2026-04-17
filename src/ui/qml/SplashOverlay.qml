@@ -29,7 +29,7 @@ Rectangle {
         // App name
         Text {
             Layout.alignment: Qt.AlignHCenter
-            text:           "SOUND HEADER TRACKER"
+            text:           "SOUND HEAD TRACKER"
             color:          "#FFFFFF"
             font.pixelSize: 15
             font.weight:    Font.Medium

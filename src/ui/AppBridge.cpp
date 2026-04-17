@@ -49,6 +49,8 @@ AppBridge::AppBridge(AppConfig config, std::string configPath, QObject* parent)
     } else {
         appState_ = QStringLiteral("ready");
     }
+    // Emit initial state so QML bindings update even if no transition fires.
+    emit appStateChanged();
 
     startRadarTimer();
 }
