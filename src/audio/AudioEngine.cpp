@@ -102,12 +102,18 @@ bool AudioEngine::open(const AudioConfig& cfg, const DeviceManager& dm) {
     }
 
     // ── Resolve WASAPI device IDs via DeviceManager ───────────────────────────
-    const AudioDeviceInfo* inputInfo  = (cfg.inputDevice  >= 0)
-        ? dm.findDevice(cfg.inputDevice)  : nullptr;
+    // For Surround71Binaural the capture source is ALWAYS "SHT Virtual Input"
+    // regardless of the inputDevice config — it is a WaveRT render endpoint that
+    // we open via WASAPI loopback.  inputDevice is only honoured for Music mode.
+    const AudioDeviceInfo* inputInfo =
+        (cfg.engineMode != AudioEngineMode::Surround71Binaural && cfg.inputDevice >= 0)
+        ? dm.findDevice(cfg.inputDevice) : nullptr;
+
     const AudioDeviceInfo* outputInfo = (cfg.outputDevice >= 0)
         ? dm.findDevice(cfg.outputDevice) : nullptr;
 
-    if (cfg.inputDevice >= 0 && !inputInfo) {
+    if (cfg.engineMode != AudioEngineMode::Surround71Binaural &&
+        cfg.inputDevice >= 0 && !inputInfo) {
         std::fprintf(stderr, "[AudioEngine] Input device index %d not found\n",
                      cfg.inputDevice);
         return false;
@@ -130,20 +136,24 @@ bool AudioEngine::open(const AudioConfig& cfg, const DeviceManager& dm) {
     }
 
     // ── Open capture device ───────────────────────────────────────────────────
-    if (inputInfo) {
-        hr = enumerator->GetDevice(inputInfo->wasapiId.c_str(), &captureDevice_);
-    } else if (cfg.engineMode == AudioEngineMode::Surround71Binaural) {
-        // Auto-find "SHT Virtual Input" from device list
+    bool captureIsRender = false;  // true when the capture device is a render endpoint (loopback)
+    if (cfg.engineMode == AudioEngineMode::Surround71Binaural) {
+        // Always find "SHT Virtual Input" by name — it is the WaveRT render endpoint
+        // that games write to.  We capture via WASAPI loopback.
         const int idx = dm.findByName("SHT Virtual Input");
         const AudioDeviceInfo* d = (idx >= 0) ? dm.findDevice(idx) : nullptr;
         if (d) {
             hr = enumerator->GetDevice(d->wasapiId.c_str(), &captureDevice_);
+            captureIsRender = true;
         } else {
             std::fprintf(stderr, "[AudioEngine] 'SHT Virtual Input' not found — "
                                  "install the SHT Virtual Audio driver\n");
             enumerator->Release();
             return false;
         }
+    } else if (inputInfo) {
+        hr = enumerator->GetDevice(inputInfo->wasapiId.c_str(), &captureDevice_);
+        captureIsRender = inputInfo->isRenderEndpoint;
     } else {
         hr = enumerator->GetDefaultAudioEndpoint(eCapture, eConsole, &captureDevice_);
     }
@@ -162,27 +172,35 @@ bool AudioEngine::open(const AudioConfig& cfg, const DeviceManager& dm) {
         close(); enumerator->Release(); return false;
     }
 
-    // Capture format: float32 8ch @ sampleRate for Games, float32 1-2ch for Music.
-    const int captureCh = (cfg.engineMode == AudioEngineMode::Surround71Binaural)
-                              ? static_cast<int>(kSurroundChannels)
-                              : cfg.inputChannels;
-    const DWORD captureMask = (cfg.engineMode == AudioEngineMode::Surround71Binaural)
-                                  ? kChannelMask71 : kChannelMaskStereo;
-    WAVEFORMATEXTENSIBLE captureWfx{};
-    fillFloat32Wfx(captureWfx, captureCh, static_cast<int>(cfg.sampleRate), captureMask);
-
-    const DWORD captureFlags = (cfg.engineMode == AudioEngineMode::Surround71Binaural)
-        ? (AUDCLNT_STREAMFLAGS_LOOPBACK | AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM |
-           AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY)
-        : (AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM |
-           AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY);
-
-    // 200 ms capture buffer — drained every render period.
-    constexpr REFERENCE_TIME kCaptureBuf = 2000000;
-    hr = captureClient_->Initialize(AUDCLNT_SHAREMODE_SHARED, captureFlags,
-                                     kCaptureBuf, 0,
-                                     reinterpret_cast<WAVEFORMATEX*>(&captureWfx),
-                                     nullptr);
+    // For loopback (render endpoint): initialize with the device's native mix format.
+    // AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM is unreliable with LOOPBACK on many Windows
+    // builds; using GetMixFormat() guarantees Initialize() succeeds.
+    constexpr REFERENCE_TIME kCaptureBuf = 2000000; // 200 ms
+    if (captureIsRender) {
+        WAVEFORMATEX* pMixFmt = nullptr;
+        hr = captureClient_->GetMixFormat(&pMixFmt);
+        if (FAILED(hr) || !pMixFmt) {
+            std::fprintf(stderr, "[AudioEngine] GetMixFormat(capture) failed: 0x%08X\n",
+                         static_cast<unsigned>(hr));
+            close(); enumerator->Release(); return false;
+        }
+        std::fprintf(stderr, "[AudioEngine] Loopback mix format: %d ch @ %lu Hz fmt=%04X\n",
+                     pMixFmt->nChannels, pMixFmt->nSamplesPerSec, pMixFmt->wFormatTag);
+        hr = captureClient_->Initialize(AUDCLNT_SHAREMODE_SHARED,
+                                         AUDCLNT_STREAMFLAGS_LOOPBACK,
+                                         kCaptureBuf, 0, pMixFmt, nullptr);
+        CoTaskMemFree(pMixFmt);
+    } else {
+        const int captureCh = cfg.inputChannels;
+        const DWORD captureMask = (captureCh >= 8) ? kChannelMask71 : kChannelMaskStereo;
+        WAVEFORMATEXTENSIBLE captureWfx{};
+        fillFloat32Wfx(captureWfx, captureCh, static_cast<int>(cfg.sampleRate), captureMask);
+        hr = captureClient_->Initialize(
+            AUDCLNT_SHAREMODE_SHARED,
+            AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM | AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY,
+            kCaptureBuf, 0,
+            reinterpret_cast<WAVEFORMATEX*>(&captureWfx), nullptr);
+    }
     if (FAILED(hr)) {
         std::fprintf(stderr, "[AudioEngine] Capture Initialize failed: 0x%08X\n",
                      static_cast<unsigned>(hr));

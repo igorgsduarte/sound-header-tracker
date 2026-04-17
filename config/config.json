@@ -10,9 +10,9 @@
       "buffer_size": 64,
       "exclusive_output": false,
       "input_channels": 2,
-      "input_device": 0,
+      "input_device": -1,
       "output_channels": 2,
-      "output_device": 0,
+      "output_device": -1,
       "sample_rate": 48000.0,
       "smoothing_factor": 0.5
     },
