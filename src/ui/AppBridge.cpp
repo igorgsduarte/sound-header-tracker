@@ -124,7 +124,7 @@ bool AppBridge::trackingEnabled() const {
 }
 
 bool AppBridge::trackerReceivingData() const {
-    return controller_->pipelineStatus().trackerActive;
+    return trackerReceivingData_;
 }
 
 bool AppBridge::pipelineRunning() const {
@@ -285,6 +285,9 @@ void AppBridge::setMode(QString mode) {
 
 void AppBridge::refreshDevices() {
     controller_->deviceManager().refresh();
+    // Append ASIO drivers (e.g. FlexASIO) — they are not WASAPI endpoints and
+    // therefore don't appear in refresh(); they must be enumerated separately.
+    controller_->deviceManager().refreshASIO();
     // Re-sync pending device indices after the refresh.
     pendingInputDevice_  = controller_->config().engine.inputDevice;
     pendingOutputDevice_ = controller_->config().engine.outputDevice;
@@ -313,7 +316,18 @@ void AppBridge::startRadarTimer() {
 
 void AppBridge::onRadarTick() {
     // Emit live status updates so QML stays in sync without explicit signals.
-    emit trackerReceivingDataChanged();
+    const PipelineStatus ps = controller_->pipelineStatus();
+
+    // Detect whether OpenTrack is actively sending packets by checking whether
+    // the generation counter advanced since the last tick.
+    const bool nowReceiving = ps.trackerActive &&
+                              (ps.lastPacketGeneration != lastKnownGeneration_);
+    if (nowReceiving != trackerReceivingData_) {
+        trackerReceivingData_ = nowReceiving;
+        emit trackerReceivingDataChanged();
+    }
+    lastKnownGeneration_ = ps.lastPacketGeneration;
+
     emit pipelineRunningChanged();
     emit dspLatencyMsChanged();
     emit dropoutCountChanged();
@@ -338,7 +352,10 @@ void AppBridge::onRadarTick() {
     emit radarUpdated(
         sources,
         snapshot.headOrientation.yaw,
-        snapshot.headOrientation.pitch
+        snapshot.headOrientation.pitch,
+        snapshot.headPosition.x,
+        snapshot.headPosition.y,
+        snapshot.headPosition.z
     );
 }
 

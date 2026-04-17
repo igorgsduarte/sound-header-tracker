@@ -24,6 +24,11 @@ struct EngineConfig {
     bool        exclusiveOutput = false;
     // Head-tracking smoothing factor (0.0 = no smoothing, 1.0 = maximum).
     float       smoothingFactor = 0.5f;
+    // Audio driver backend: "wasapi" (default) or "asio".
+    // When "asio", SHT uses FlexASIO for loopback capture and headphone render.
+    std::string audioBackend = "wasapi";
+    // ASIO driver name (used when audioBackend == "asio"). Empty = use "FlexASIO".
+    std::string asioDriverName;
 };
 
 struct AppPreferences {

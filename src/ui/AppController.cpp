@@ -1,6 +1,7 @@
 #include "ui/AppController.h"
 
 #include "app/ModeCapabilities.h"
+#include "audio/ASIOContext.h"
 #include "pipeline/GameModePipeline.h"
 #include "pipeline/MusicModePipeline.h"
 
@@ -48,43 +49,45 @@ bool AppController::initialise() {
         return false;
     }
 
-    // ── Auto-install the SHT Virtual Audio driver on first run ────────────────
-    // If the driver is missing, silently install it via pnputil (UAC prompt).
-    // This is the only external dependency SHT needs beyond OpenTrack.
-    if (driverMgr_.queryInstallState() == DriverInstallState::Missing) {
-        std::fprintf(stdout, "[AppController] SHT Virtual Audio driver not found — "
-                             "attempting automatic installation…\n");
-        const std::string infPath = resolveDriverInfPath();
-        if (infPath.empty()) {
-            std::fprintf(stderr, "[AppController] SHTVirtualAudio.inf not found next to "
-                                 "executable — cannot auto-install driver.\n");
-        } else {
-            std::fprintf(stdout, "[AppController] Installing from: %s\n", infPath.c_str());
-            const DriverInstallState state = driverMgr_.install(infPath);
+    // ── Auto-install FlexASIO if it is not present ────────────────────────────
+    // FlexASIO is the sole external dependency for ASIO operation.  If it is
+    // missing and a bundled installer is found next to the executable, install
+    // it silently now — no user action required.
+    if (!driverMgr_.isFlexASIOInstalled()) {
+        const std::string setupExe = resolveFlexASIOInstallerPath();
+        if (!setupExe.empty()) {
+            std::fprintf(stdout, "[AppController] FlexASIO not found — "
+                                 "auto-installing from bundled installer…\n");
+            const DriverInstallState state = driverMgr_.installFlexASIO(setupExe);
             if (state == DriverInstallState::Installed) {
-                std::fprintf(stdout, "[AppController] Driver installed successfully.\n");
-                deviceMgr_.refresh(); // re-enumerate to pick up new endpoints
-            } else if (state == DriverInstallState::PendingReboot) {
-                std::fprintf(stdout, "[AppController] Driver installed — a system reboot "
-                                     "is required to activate it.\n");
+                std::fprintf(stdout, "[AppController] FlexASIO installed successfully.\n");
             } else {
-                std::fprintf(stderr, "[AppController] Driver auto-install failed or was "
-                                     "cancelled — user may need to run as Administrator.\n");
+                std::fprintf(stderr, "[AppController] FlexASIO auto-install failed or "
+                                     "requires administrator rights.\n");
             }
+        } else {
+            std::fprintf(stderr, "[AppController] FlexASIO is not installed and no bundled "
+                                 "installer was found.  Visit "
+                                 "https://github.com/dechamps/FlexASIO/releases to install it.\n");
         }
     }
 
-    // Auto-detect and configure SHT virtual audio devices when not already set.
-    const bool autoSelected = autoSelectVirtualDevices();
+    // ── Enumerate ASIO drivers (FlexASIO appears here after install) ──────────
+    deviceMgr_.refreshASIO();
+
+    // ── Auto-select the ASIO/FlexASIO backend ─────────────────────────────────
+    // Sets the backend to ASIO when FlexASIO is installed and writes the
+    // FlexASIO.toml config for automatic loopback capture + headphone output.
+    const bool asioReady = autoSelectASIOBackend();
+    if (!asioReady) {
+        // FlexASIO not available — fall back to WASAPI and select devices by name.
+        autoSelectWASAPIDevices();
+    }
 
     deviceMgr_.selectInput(config_.engine.inputDevice);
     deviceMgr_.selectOutput(config_.engine.outputDevice);
 
-    // Persist the auto-detected indices so they survive restarts.
-    if (autoSelected) {
-        persistConfig();
-    }
-
+    static_cast<void>(persistConfig());
     return true;
 }
 
@@ -327,6 +330,27 @@ bool AppController::isSpatialRadarEnabled() const {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
+// ASIO / FlexASIO auto-configuration
+// ─────────────────────────────────────────────────────────────────────────────
+
+// Return the WASAPI-friendly output device name to embed in FlexASIO.toml.
+// Only WASAPI render endpoints have meaningful names for FlexASIO; ASIO driver
+// entries (e.g. "FlexASIO" itself) must never be used as the [output] device —
+// that would make FlexASIO try to open itself recursively and fail.
+// Returns an empty string when no valid WASAPI render device is found, which
+// causes FlexASIO to fall back to the system default output.
+static std::string flexASIOOutputName(const DeviceManager& dm, int outputDevice) {
+    if (outputDevice < 0) return {};
+    const AudioDeviceInfo* dev = dm.findDevice(outputDevice);
+    if (!dev) return {};
+    if (dev->backend != DeviceBackend::WASAPI) return {};
+#ifdef _WIN32
+    if (!dev->isRenderEndpoint) return {};
+#endif
+    return dev->name;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
 // Config delta (from wizard) + persistence
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -344,6 +368,15 @@ void AppController::applyConfigDelta(int               inputDevice,
 
     deviceMgr_.selectInput(inputDevice);
     deviceMgr_.selectOutput(outputDevice);
+
+    // When ASIO/FlexASIO is active, re-write FlexASIO.toml to point at the
+    // newly selected output device — no user action required.
+    // Only WASAPI render endpoints are valid TOML output names; if the user
+    // selected the FlexASIO ASIO entry itself, use "" → system default output.
+    if (config_.engine.audioBackend == "asio") {
+        const std::string outputName = flexASIOOutputName(deviceMgr_, outputDevice);
+        static_cast<void>(driverMgr_.writeFlexASIOConfig(outputName, config_.engine.bufferSize));
+    }
 
     // Propagate to active profile (in memory).
     if (activeProfile_) {
@@ -370,10 +403,10 @@ void AppController::applyAudioSettings(double sampleRate, int bufferSize, float 
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Virtual device auto-selection
+// ASIO / FlexASIO auto-configuration
 // ─────────────────────────────────────────────────────────────────────────────
 
-std::string AppController::resolveDriverInfPath() {
+std::string AppController::resolveFlexASIOInstallerPath() {
     namespace fs = std::filesystem;
 
 #ifdef _WIN32
@@ -387,9 +420,9 @@ std::string AppController::resolveDriverInfPath() {
 #endif
 
     const fs::path candidates[] = {
-        exeDir / "driver" / "SHTVirtualAudio.inf",
-        exeDir / ".." / "driver" / "SHTVirtualAudio.inf",
-        exeDir / ".." / ".." / "driver" / "SHTVirtualAudio.inf",
+        exeDir / "tools" / "FlexASIO-setup.exe",
+        exeDir / ".." / "tools" / "FlexASIO-setup.exe",
+        exeDir / "FlexASIO-setup.exe",
     };
 
     for (const auto& c : candidates) {
@@ -400,32 +433,58 @@ std::string AppController::resolveDriverInfPath() {
     return {};
 }
 
-bool AppController::autoSelectVirtualDevices() {
-    bool changed = false;
-
-    // "SHT Virtual Input" is a WaveRT render endpoint — games write to it and
-    // SHT captures via WASAPI loopback. Search without channel filter since it
-    // is a render (output) endpoint.
-    if (config_.engine.inputDevice < 0) {
-        const int idx = deviceMgr_.findByName("SHT Virtual Input");
-        if (idx >= 0) {
-            config_.engine.inputDevice = idx;
-            std::fprintf(stdout,
-                         "[AppController] Auto-selected input: 'SHT Virtual Input' (index %d)\n",
-                         idx);
-            changed = true;
-        } else {
-            std::fprintf(stderr,
-                         "[AppController] 'SHT Virtual Input' not found. "
-                         "Run the SHT installer to install the bundled SHT Virtual Audio driver, "
-                         "then restart.\n");
-        }
+bool AppController::autoSelectASIOBackend() {
+    ASIOContext ctx;
+    if (ctx.enumerate() == 0 || !ctx.hasFlexASIO()) {
+        std::fprintf(stderr, "[AppController] FlexASIO not found in ASIO registry — "
+                             "ASIO backend unavailable. Falling back to WASAPI.\n");
+        config_.engine.audioBackend  = "wasapi";
+        config_.engine.asioDriverName.clear();
+        return false;
     }
 
-    // outputDevice = -1 means: use the system default playback device (headphones/speakers).
-    // The user can override in Settings. We deliberately do NOT auto-select here.
+    config_.engine.audioBackend   = "asio";
+    config_.engine.asioDriverName = "FlexASIO";
+    // For ASIO loopback, input device index is meaningless — FlexASIO captures
+    // via WASAPI loopback on the output device automatically.
+    config_.engine.inputDevice = -1;
 
-    return changed;
+    // Determine the output device friendly name for FlexASIO.toml.
+    // Only WASAPI render endpoints carry a valid name; if the stored outputDevice
+    // points to the FlexASIO ASIO entry itself (or is -1), use "" → system default.
+    const std::string outputName = flexASIOOutputName(deviceMgr_,
+                                                      config_.engine.outputDevice);
+
+    // Write (or overwrite) FlexASIO.toml — done transparently, user never sees it.
+    const bool written = driverMgr_.writeFlexASIOConfig(outputName,
+                                                        config_.engine.bufferSize);
+    if (written) {
+        std::fprintf(stdout, "[AppController] FlexASIO.toml written. "
+                             "Input: WASAPI loopback. Output: %s\n",
+                     outputName.empty() ? "(system default)" : outputName.c_str());
+    } else {
+        std::fprintf(stderr, "[AppController] Failed to write FlexASIO.toml "
+                             "to %%APPDATA%%. Check write permissions.\n");
+    }
+
+    std::fprintf(stdout, "[AppController] ASIO backend selected (FlexASIO). "
+                         "Game audio will be captured automatically via loopback.\n");
+    return true;
+}
+
+void AppController::autoSelectWASAPIDevices() {
+    // WASAPI fallback: look for recognisable virtual cable device names.
+    if (config_.engine.inputDevice < 0) {
+        for (const char* pattern : {"SHT Virtual", "CABLE Output", "BlackHole"}) {
+            const int idx = deviceMgr_.findByName(pattern, /*requireInput=*/true);
+            if (idx >= 0) {
+                config_.engine.inputDevice = idx;
+                std::fprintf(stdout, "[AppController] WASAPI fallback: auto-selected "
+                                     "input '%s' (index %d)\n", pattern, idx);
+                break;
+            }
+        }
+    }
 }
 
 bool AppController::persistConfig() const {
@@ -440,6 +499,8 @@ bool AppController::persistConfig() const {
     root["engine"]["audio"]["output_channels"] = config_.engine.outputChannels;
     root["engine"]["audio"]["exclusive_output"] = config_.engine.exclusiveOutput;
     root["engine"]["audio"]["smoothing_factor"] = config_.engine.smoothingFactor;
+    root["engine"]["audio"]["backend"]          = config_.engine.audioBackend;
+    root["engine"]["audio"]["asio_driver"]      = config_.engine.asioDriverName;
 
     root["engine"]["tracking"]["host"]                = config_.engine.trackerHost;
     root["engine"]["tracking"]["port"]                = config_.engine.trackerPort;

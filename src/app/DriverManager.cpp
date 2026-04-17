@@ -4,159 +4,155 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <shellapi.h>
+#include <shlobj.h>
 #include <setupapi.h>
 #pragma comment(lib, "setupapi.lib")
 #endif
 
+#include <cstdio>
 #include <cstring>
+#include <string>
 
 namespace sht {
 
-DriverInstallState DriverManager::queryInstallState() const noexcept {
+// ─────────────────────────────────────────────────────────────────────────────
+// FlexASIO
+// ─────────────────────────────────────────────────────────────────────────────
+
+DriverInstallState DriverManager::queryFlexASIOState() const noexcept {
 #ifdef _WIN32
-    // Enumerate all currently-present devices regardless of class.
-    HDEVINFO devInfo = SetupDiGetClassDevsA(
-        nullptr,
-        nullptr,
-        nullptr,
-        DIGCF_ALLCLASSES | DIGCF_PRESENT);
-
-    if (devInfo == INVALID_HANDLE_VALUE)
-        return DriverInstallState::Unknown;
-
-    bool found = false;
-
-    SP_DEVINFO_DATA devData{};
-    devData.cbSize = sizeof(devData);
-
-    for (DWORD idx = 0; !found && SetupDiEnumDeviceInfo(devInfo, idx, &devData); ++idx) {
-        // SPDRP_HARDWAREID returns a REG_MULTI_SZ: a list of NUL-terminated
-        // strings, terminated by an extra NUL.
-        char hwIdBuf[2048] = {};
-        DWORD bufSize = 0;
-        if (!SetupDiGetDeviceRegistryPropertyA(
-                devInfo, &devData, SPDRP_HARDWAREID,
-                nullptr,
-                reinterpret_cast<PBYTE>(hwIdBuf),
-                static_cast<DWORD>(sizeof(hwIdBuf) - 2),
-                &bufSize)) {
-            continue;
-        }
-
-        // Iterate multi-string (each entry ends with '\0'; list ends with '\0\0').
-        for (const char* p = hwIdBuf; *p != '\0'; p += std::strlen(p) + 1) {
-            if (_stricmp(p, kHardwareId) == 0) {
-                found = true;
-                break;
-            }
-        }
+    // FlexASIO registers under HKLM\SOFTWARE\ASIO\FlexASIO when installed.
+    HKEY hKey = nullptr;
+    const std::string regPath = std::string("SOFTWARE\\ASIO\\") + kFlexASIODriverName;
+    if (RegOpenKeyExA(HKEY_LOCAL_MACHINE, regPath.c_str(),
+                      0, KEY_READ, &hKey) != ERROR_SUCCESS) {
+        // Also check the top-level FlexASIO key set by the NSIS installer.
+        if (RegOpenKeyExA(HKEY_LOCAL_MACHINE, kFlexASIORegistryKey,
+                          0, KEY_READ, &hKey) != ERROR_SUCCESS)
+            return DriverInstallState::Missing;
     }
-
-    SetupDiDestroyDeviceInfoList(devInfo);
-
-    if (!found)
-        return DriverInstallState::Missing;
-
-    // Check for pending-reboot flag (CONFIGFLAG bit 0x14 means needs reboot).
-    // Re-query the specific device to read its config flags.
-    devInfo = SetupDiGetClassDevsA(nullptr, nullptr, nullptr,
-                                    DIGCF_ALLCLASSES | DIGCF_PRESENT);
-    if (devInfo == INVALID_HANDLE_VALUE)
-        return DriverInstallState::Installed; // found but cannot check reboot flag
-
-    devData.cbSize = sizeof(devData);
-    for (DWORD idx = 0; SetupDiEnumDeviceInfo(devInfo, idx, &devData); ++idx) {
-        char hwIdBuf[2048] = {};
-        DWORD bufSize = 0;
-        bool match = false;
-        if (SetupDiGetDeviceRegistryPropertyA(devInfo, &devData, SPDRP_HARDWAREID,
-                nullptr, reinterpret_cast<PBYTE>(hwIdBuf),
-                static_cast<DWORD>(sizeof(hwIdBuf) - 2), &bufSize)) {
-            for (const char* p = hwIdBuf; *p; p += std::strlen(p) + 1) {
-                if (_stricmp(p, kHardwareId) == 0) { match = true; break; }
-            }
-        }
-        if (!match) continue;
-
-        DWORD configFlags = 0;
-        DWORD dataSize = sizeof(configFlags);
-        if (SetupDiGetDeviceRegistryPropertyA(devInfo, &devData, SPDRP_CONFIGFLAGS,
-                nullptr, reinterpret_cast<PBYTE>(&configFlags), dataSize, &dataSize)) {
-            // CONFIGFLAG_REINSTALL (0x20) or CONFIGFLAG_NEEDS_FORCED_CONFIG (0x4)
-            // indicate a pending operation; checking the common reboot-needed bits.
-            if (configFlags & 0x14) {
-                SetupDiDestroyDeviceInfoList(devInfo);
-                return DriverInstallState::PendingReboot;
-            }
-        }
-        break;
-    }
-
-    SetupDiDestroyDeviceInfoList(devInfo);
+    RegCloseKey(hKey);
     return DriverInstallState::Installed;
-
 #else
     return DriverInstallState::Unknown;
 #endif
 }
 
-bool DriverManager::isInstalled() const noexcept {
-    return queryInstallState() == DriverInstallState::Installed;
+bool DriverManager::isFlexASIOInstalled() const noexcept {
+    return queryFlexASIOState() == DriverInstallState::Installed;
 }
 
-bool DriverManager::isPendingReboot() const noexcept {
-    return queryInstallState() == DriverInstallState::PendingReboot;
+bool DriverManager::isFlexASIOPendingReboot() const noexcept {
+    return queryFlexASIOState() == DriverInstallState::PendingReboot;
 }
 
-std::string DriverManager::statusDescription() const {
-    switch (queryInstallState()) {
+std::string DriverManager::flexASIOStatusDescription() const {
+    switch (queryFlexASIOState()) {
         case DriverInstallState::Installed:
-            return "SHT Virtual Audio driver is installed and ready.";
+            return "FlexASIO is installed and ready.";
         case DriverInstallState::Missing:
-            return "SHT Virtual Audio driver is not installed.";
+            return "FlexASIO is not installed. Install it via the SHT setup wizard.";
         case DriverInstallState::PendingReboot:
-            return "SHT Virtual Audio driver installed — reboot required to activate.";
+            return "FlexASIO installed — reboot required to activate.";
         case DriverInstallState::Unknown:
         default:
-            return "SHT Virtual Audio driver status unknown.";
+            return "FlexASIO status unknown.";
     }
 }
 
-DriverInstallState DriverManager::install(const std::string& infPath) const noexcept {
+DriverInstallState DriverManager::installFlexASIO(
+    const std::string& setupExePath) const noexcept {
 #ifdef _WIN32
-    if (infPath.empty()) return DriverInstallState::Unknown;
-
-    if (GetFileAttributesA(infPath.c_str()) == INVALID_FILE_ATTRIBUTES)
+    if (setupExePath.empty()) return DriverInstallState::Unknown;
+    if (GetFileAttributesA(setupExePath.c_str()) == INVALID_FILE_ATTRIBUTES)
         return DriverInstallState::Unknown;
 
-    const std::string params = "/add-driver \"" + infPath + "\" /install";
-
+    // Silent NSIS install: /S flag suppresses the installer UI.
     SHELLEXECUTEINFOA sei{};
     sei.cbSize       = sizeof(sei);
     sei.fMask        = SEE_MASK_NOCLOSEPROCESS;
     sei.lpVerb       = "runas";
-    sei.lpFile       = "pnputil.exe";
-    sei.lpParameters = params.c_str();
+    sei.lpFile       = setupExePath.c_str();
+    sei.lpParameters = "/S";
     sei.nShow        = SW_HIDE;
 
     if (!ShellExecuteExA(&sei) || !sei.hProcess)
         return DriverInstallState::Unknown;
 
-    // Wait up to 120 s for pnputil to finish (UAC + INF copy + device creation).
     WaitForSingleObject(sei.hProcess, 120000);
-
     DWORD exitCode = 1;
     GetExitCodeProcess(sei.hProcess, &exitCode);
     CloseHandle(sei.hProcess);
 
-    // pnputil exit codes: 0 = success, 3010 = success but reboot required.
-    if (exitCode == 3010) return DriverInstallState::PendingReboot;
-    if (exitCode != 0)    return DriverInstallState::Unknown;
-
-    return queryInstallState();
+    if (exitCode != 0) return DriverInstallState::Unknown;
+    return queryFlexASIOState();
 #else
     return DriverInstallState::Unknown;
 #endif
+}
+
+bool DriverManager::writeFlexASIOConfig(
+    const std::string& outputDeviceName,
+    int                bufferSizeSamples) const noexcept {
+#ifdef _WIN32
+    char appDataPath[MAX_PATH] = {};
+    if (FAILED(SHGetFolderPathA(nullptr, CSIDL_APPDATA, nullptr, 0, appDataPath)))
+        return false;
+
+    const std::string configPath = std::string(appDataPath) + "\\FlexASIO.toml";
+
+    FILE* f = nullptr;
+    if (fopen_s(&f, configPath.c_str(), "w") != 0 || !f) return false;
+
+    // Write backend and loopback input section.
+    std::fprintf(f,
+        "# FlexASIO configuration written by SHT\n"
+        "# See https://github.com/dechamps/FlexASIO for documentation.\n\n"
+        "backend = \"Windows WASAPI\"\n"
+        "bufferSizeSamples = %d\n\n"
+        "[input]\n"
+        "# Loopback capture: SHT intercepts all audio going to the output device.\n"
+        "wasapi.loopback = true\n\n"
+        "[output]\n",
+        bufferSizeSamples);
+
+    if (!outputDeviceName.empty()) {
+        // Direct output to the user-selected headphone device.
+        std::fprintf(f, "device = \"%s\"\n", outputDeviceName.c_str());
+    }
+    // When outputDeviceName is empty, no 'device' key → FlexASIO uses system default output.
+
+    std::fclose(f);
+    return true;
+#else
+    return false;
+#endif
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Legacy shims — delegate to FlexASIO equivalents
+// ─────────────────────────────────────────────────────────────────────────────
+
+DriverInstallState DriverManager::queryInstallState() const noexcept {
+    return queryFlexASIOState();
+}
+
+bool DriverManager::isInstalled() const noexcept {
+    return isFlexASIOInstalled();
+}
+
+bool DriverManager::isPendingReboot() const noexcept {
+    return isFlexASIOPendingReboot();
+}
+
+std::string DriverManager::statusDescription() const {
+    return flexASIOStatusDescription();
+}
+
+DriverInstallState DriverManager::install(const std::string& /*infPath*/) const noexcept {
+    // Deprecated: SHTVirtualAudio.sys installation via pnputil is no longer supported.
+    // Use installFlexASIO() instead.
+    return DriverInstallState::Unknown;
 }
 
 } // namespace sht

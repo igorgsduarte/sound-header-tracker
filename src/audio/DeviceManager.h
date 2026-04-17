@@ -9,6 +9,9 @@
 
 namespace sht {
 
+// Audio driver backend for a device entry.
+enum class DeviceBackend { WASAPI, ASIO };
+
 struct AudioDeviceInfo {
     int         index;
     std::string name;
@@ -17,10 +20,12 @@ struct AudioDeviceInfo {
     double      defaultSampleRate;
     bool        supportsASIO;
     bool        supportsExclusive;
+    DeviceBackend backend = DeviceBackend::WASAPI;
 #ifdef _WIN32
-    std::wstring wasapiId;          // IMMDevice endpoint ID string
-    bool         isRenderEndpoint;  // true = eRender, false = eCapture
+    std::wstring wasapiId;          // IMMDevice endpoint ID string (WASAPI only)
+    bool         isRenderEndpoint;  // true = eRender, false = eCapture (WASAPI only)
 #endif
+    std::string  asioDriverName;    // ASIO driver registry name (ASIO only)
 };
 
 struct AudioStreamRequest {
@@ -48,16 +53,23 @@ struct DeviceValidationReport {
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Lists and selects audio devices using WASAPI (Windows) or a platform stub.
+// Lists and selects audio devices — WASAPI and ASIO backends.
+// Call refresh() to enumerate WASAPI endpoints, then refreshASIO() to append
+// installed ASIO drivers. Both lists are merged into devices().
 // ─────────────────────────────────────────────────────────────────────────────
 class DeviceManager {
 public:
     DeviceManager() = default;
 
-    // Enumerate devices. WASAPIContext must already be initialised.
+    // Enumerate WASAPI endpoints. WASAPIContext must already be initialised.
     bool refresh();
 
-    // Return all devices.
+    // Enumerate installed ASIO drivers and append them to the device list.
+    // Returns number of ASIO drivers found (0 if none or non-Windows).
+    // Indices are assigned continuing from where refresh() left off.
+    int refreshASIO();
+
+    // Return all devices (WASAPI + ASIO).
     [[nodiscard]] const std::vector<AudioDeviceInfo>& devices() const noexcept { return devices_; }
 
     // Print device list to stdout.
@@ -74,8 +86,6 @@ public:
     // Returns the device index, or -1 if not found.
     // When requireOutput is true only devices with maxOutputChannels > 0 are considered;
     // when requireInput is true only devices with maxInputChannels > 0 are considered.
-    // For "SHT Virtual Input" (render endpoint used for loopback), requireInput is NOT set;
-    // the caller should use findByName("SHT Virtual Input") without flags.
     [[nodiscard]] int findByName(const std::string& pattern,
                                  bool requireInput  = false,
                                  bool requireOutput = false) const noexcept;

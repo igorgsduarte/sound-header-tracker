@@ -21,6 +21,10 @@ struct PipelineStatus {
     uint64_t    dropoutCount   = 0;
     std::string activePresetId;
     std::string lastError;
+    // Incremented by OpenTrackUDP each time a valid packet is received.
+    // AppBridge compares this against its last-known value to distinguish
+    // "socket bound but no data" from "actively receiving OpenTrack packets".
+    uint32_t    lastPacketGeneration = 0;
 };
 
 // Pure interface consumed by the GUI layer and test doubles.

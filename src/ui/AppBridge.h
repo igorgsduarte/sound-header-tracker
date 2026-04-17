@@ -155,7 +155,9 @@ signals:
 
     // Emitted at ~20 Hz for the visualization canvas.
     // sources: list of maps with keys "azimuth", "elevation", "intensity", "color"
-    void radarUpdated(QVariantList sources, float yaw, float pitch);
+    // headX/headY/headZ: head position in centimetres from OpenTrack
+    void radarUpdated(QVariantList sources, float yaw, float pitch,
+                      float headX, float headY, float headZ);
 
 private:
     void startRadarTimer();
@@ -179,6 +181,11 @@ private:
     bool    trackingEnabled_{true};
     QString lastError_;
     QString appState_{"loading"};
+
+    // Cached generation counter from the last radar tick; used to detect
+    // whether OpenTrack is actively sending packets (not just socket-bound).
+    uint32_t lastKnownGeneration_{0};
+    bool     trackerReceivingData_{false};
 
     QTimer radarTimer_;
 };

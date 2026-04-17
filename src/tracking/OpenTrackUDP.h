@@ -22,6 +22,9 @@ public:
     // Thread-safe: read the latest orientation (degrees).
     [[nodiscard]] Orientation getOrientation() const noexcept;
 
+    // Thread-safe: read the latest head position (centimetres).
+    [[nodiscard]] HeadPosition getPosition() const noexcept;
+
     // Thread-safe: the generation counter incremented with each received UDP packet.
     // The audio callback uses this to detect tracker silence without locking.
     [[nodiscard]] uint32_t lastPacketGeneration() const noexcept {
@@ -45,13 +48,15 @@ private:
     std::atomic<bool>        running_{false};
     std::thread              thread_;
 
-    // Orientation stored as three packed floats; we use a generation counter
-    // to detect partial writes on platforms where double-word atomics are
-    // unavailable.  Readers spin until the generation is even (stable).
+    // Orientation stored as six packed floats (position + rotation) guarded by a
+    // generation counter seqlock.  Readers spin until the generation is even (stable).
     struct alignas(16) AtomicOrientation {
         std::atomic<float>    yaw{0.0f};
         std::atomic<float>    pitch{0.0f};
         std::atomic<float>    roll{0.0f};
+        std::atomic<float>    x{0.0f};   // lateral, cm
+        std::atomic<float>    y{0.0f};   // vertical, cm
+        std::atomic<float>    z{0.0f};   // depth, cm
         std::atomic<uint32_t> generation{0};
     };
     AtomicOrientation orientationState_;

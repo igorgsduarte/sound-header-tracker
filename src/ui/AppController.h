@@ -130,14 +130,17 @@ public:
     [[nodiscard]] const DriverManager& driverManager() const noexcept { return driverMgr_; }
 
 private:
-    // If inputDevice or outputDevice is unconfigured (-1), search for the SHT
-    // virtual audio devices by name and select them automatically.
-    // Returns true if any device was auto-selected (config updated).
-    bool autoSelectVirtualDevices();
+    // Select ASIO/FlexASIO backend automatically and write FlexASIO.toml.
+    // Returns true when FlexASIO is present and the backend was configured.
+    bool autoSelectASIOBackend();
 
-    // Resolve the path to SHTVirtualAudio.inf bundled next to the executable.
-    // Returns an empty string if the file cannot be found.
-    [[nodiscard]] static std::string resolveDriverInfPath();
+    // WASAPI fallback: scan the device list for a recognisable virtual cable
+    // and select it as the capture input.
+    void autoSelectWASAPIDevices();
+
+    // Resolve the path to a bundled FlexASIO-setup.exe next to the executable.
+    // Returns an empty string if no installer can be found.
+    [[nodiscard]] static std::string resolveFlexASIOInstallerPath();
     AppStateMachine&  sm_;
     AppConfig         config_;
     std::string       configPath_;

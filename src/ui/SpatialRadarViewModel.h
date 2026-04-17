@@ -41,6 +41,7 @@ inline constexpr std::size_t kMaxRadarSources = 16;
 // ─────────────────────────────────────────────────────────────────────────────
 struct SpatialRadarViewModel {
     Orientation                   headOrientation;  // Current head yaw/pitch/roll
+    HeadPosition                  headPosition;     // Current head x/y/z position (cm)
     std::vector<SpatialSourceInfo> sources;         // Up to kMaxRadarSources active sources
     bool                          enabled         = true;   // User toggle for radar display
     bool                          hasValidTracker = false;  // Grey out if no active tracker

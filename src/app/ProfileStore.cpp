@@ -22,6 +22,11 @@ std::vector<AppProfile> ProfileStore::loadAll(const AppConfig& config) const {
         ap.audio.bufferSize     = config.engine.bufferSize;
         ap.audio.hrtfPath       = config.engine.hrtfPath;
         ap.audio.exclusiveOutput = config.engine.exclusiveOutput;
+        // Map engine-level backend selection into the profile.
+        ap.audio.backend       = (config.engine.audioBackend == "asio")
+                                     ? AudioBackend::ASIO
+                                     : AudioBackend::WASAPI;
+        ap.audio.asioDriverName = config.engine.asioDriverName;
 
         // Use mode-required input channels if defined; otherwise fall back to engine config.
         const ModeRequirements req = requirementsFor(ap.mode);

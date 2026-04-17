@@ -110,6 +110,8 @@ AppConfig loadLegacyLayout(const json& root, ValidationReport& report) {
     config.engine.hrtfPath = root.value("hrtf_path", config.engine.hrtfPath);
     config.engine.exclusiveOutput = root.value("exclusive_output", config.engine.exclusiveOutput);
     config.engine.smoothingFactor = root.value("smoothing_factor", config.engine.smoothingFactor);
+    config.engine.audioBackend   = root.value("backend",      config.engine.audioBackend);
+    config.engine.asioDriverName = root.value("asio_driver",  config.engine.asioDriverName);
     config.app.debugLogging = root.value("debug_logging", config.app.debugLogging);
 
     report.add({
@@ -174,6 +176,8 @@ AppConfig loadVersionedLayout(const json& root, ValidationReport& report) {
     config.engine.hrtfPath = hrtfNode.value("path", config.engine.hrtfPath);
     config.engine.exclusiveOutput = audioNode.value("exclusive_output", config.engine.exclusiveOutput);
     config.engine.smoothingFactor = audioNode.value("smoothing_factor", config.engine.smoothingFactor);
+    config.engine.audioBackend    = audioNode.value("backend",      config.engine.audioBackend);
+    config.engine.asioDriverName  = audioNode.value("asio_driver",  config.engine.asioDriverName);
     config.app.debugLogging = appNode.value("debug_logging", config.app.debugLogging);
     config.app.preferredGuiStack = windowsNode.value("preferred_gui_stack", config.app.preferredGuiStack);
 

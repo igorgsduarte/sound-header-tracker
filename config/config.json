@@ -7,14 +7,16 @@
   },
   "engine": {
     "audio": {
+      "asio_driver": "FlexASIO",
+      "backend": "asio",
       "buffer_size": 64,
       "exclusive_output": false,
       "input_channels": 2,
       "input_device": -1,
       "output_channels": 2,
-      "output_device": -1,
+      "output_device": 0,
       "sample_rate": 48000.0,
-      "smoothing_factor": 0.5
+      "smoothing_factor": 0.7200000286102295
     },
     "hrtf": {
       "path": ""

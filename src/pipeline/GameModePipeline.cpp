@@ -59,6 +59,8 @@ bool GameModePipeline::prepare(const AppProfile& profile, DeviceManager& devMgr)
     audioCfg.inputChannels  = profile.audio.inputChannels;
     audioCfg.outputChannels = profile.audio.outputChannels;
     audioCfg.exclusiveOutput = profile.audio.exclusiveOutput;
+    audioCfg.backend        = profile.audio.backend;
+    audioCfg.asioDriverName = profile.audio.asioDriverName;
     audioCfg.engineMode     = AudioEngineMode::Surround71Binaural;
 
     if (!engine_.open(audioCfg, devMgr)) {
@@ -120,6 +122,7 @@ PipelineStatus GameModePipeline::status() const {
     s.lastCallbackMs = engine_.lastCallbackMs();
     s.dropoutCount   = engine_.dropoutCount();
     s.activePresetId = profile_.activePresetId;
+    s.lastPacketGeneration = tracker_.lastPacketGeneration();
     return s;
 }
 
@@ -141,11 +144,13 @@ SpatialRadarViewModel GameModePipeline::spatialSnapshot() const {
     SpatialRadarViewModel snap;
 
     // Query current head orientation from tracker (lock-free)
-    if (profile_.tracker.enabled && tracker_.isRunning()) {
+    if (tracker_.isRunning()) {
         snap.headOrientation = tracker_.getOrientation();
+        snap.headPosition    = tracker_.getPosition();
         snap.hasValidTracker = true;
     } else {
         snap.headOrientation = Orientation{};
+        snap.headPosition    = HeadPosition{};
         snap.hasValidTracker = false;
     }
 

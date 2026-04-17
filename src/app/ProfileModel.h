@@ -1,6 +1,7 @@
 #pragma once
 
 #include "app/OperatingMode.h"
+#include "audio/AudioEngine.h"
 #include <string>
 
 namespace sht {
@@ -16,6 +17,10 @@ struct AudioRoutingProfile {
     // When true the output device is opened in WASAPI exclusive mode on Windows,
     // preventing any other audio from reaching the headphones.
     bool        exclusiveOutput = false;
+    // Audio driver backend: WASAPI (default) or ASIO (requires FlexASIO).
+    AudioBackend backend        = AudioBackend::WASAPI;
+    // ASIO driver name (used when backend == ASIO). Empty = use "FlexASIO".
+    std::string  asioDriverName;
 };
 
 struct TrackerProfile {

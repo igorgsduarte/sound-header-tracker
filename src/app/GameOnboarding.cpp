@@ -6,14 +6,11 @@ namespace sht {
 
 // Platform-specific install commands surfaced as "Open Terminal" actions.
 #if defined(_WIN32)
-static constexpr const char* kVirtualCableInstallCmd = "winget install VBAudioSoftware.VB-CABLE";
-static constexpr const char* kOpenTrackInstallCmd    = "winget install opentrack.opentrack";
-#elif defined(__APPLE__)
-static constexpr const char* kVirtualCableInstallCmd = "brew install blackhole-16ch";
-static constexpr const char* kOpenTrackInstallCmd    = "";   // no official brew formula
+static constexpr const char* kFlexASIOInstallCmd  = "winget install dechamps.FlexASIO";
+static constexpr const char* kOpenTrackInstallCmd = "winget install opentrack.opentrack";
 #else
-static constexpr const char* kVirtualCableInstallCmd = "";
-static constexpr const char* kOpenTrackInstallCmd    = "";
+static constexpr const char* kFlexASIOInstallCmd  = "";
+static constexpr const char* kOpenTrackInstallCmd = "";
 #endif
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -26,25 +23,24 @@ static GameOnboardingGuide makeIRacingGuide() {
     g.gameIcon = "🏎";
 
     g.steps.push_back({1,
-        "Install a virtual audio cable",
-        "The spatial engine intercepts the game's 7.1 surround output and "
-        "renders it as binaural audio for headphones.  To do this, a virtual "
-        "audio device must appear in Windows/macOS as an 8-channel input.\n\n"
-        "Windows: Install VB-Audio Virtual Cable (free) or BlackHole 16ch (macOS).\n"
-        "After installation, a new recording device named 'CABLE Input' or "
-        "'BlackHole 16ch' will appear in your sound settings.",
-        "https://vb-audio.com/Cable/",
-        kVirtualCableInstallCmd,
-        true});
+        "Install FlexASIO (ultra-low-latency ASIO bridge)",
+        "SHT uses FlexASIO to capture game audio and render binaural output "
+        "with 3–12 ms end-to-end latency — no kernel driver required.\n\n"
+        "FlexASIO is free, open-source (MIT), and runs entirely in user mode. "
+        "Download and run the installer, then restart this setup wizard.",
+        "https://github.com/dechamps/FlexASIO/releases",
+        kFlexASIOInstallCmd,
+        false});
 
     g.steps.push_back({2,
-        "Set iRacing audio output to 7.1 Surround",
+        "Set iRacing audio output to ASIO (FlexASIO)",
         "Open iRacing Options → Audio.\n"
-        "1. Set 'Sound Device' to the virtual cable you installed "
-        "(e.g. 'CABLE Input' or 'BlackHole 16ch').\n"
+        "1. Set 'Sound Device' to 'FlexASIO' (it appears after FlexASIO is installed).\n"
         "2. Set 'Sound Mode' to '7.1 Surround'.\n"
-        "3. Enable 'Engine Sound' and 'Spotter' if desired.\n"
-        "4. Click OK and restart iRacing.",
+        "3. Keep 'Engine Sound' and 'Spotter' enabled as desired.\n"
+        "4. Click OK and restart iRacing.\n\n"
+        "SHT intercepts the ASIO stream via FlexASIO loopback — no virtual "
+        "cable or separate routing software needed.",
         "",
         "",
         true});
@@ -63,11 +59,11 @@ static GameOnboardingGuide makeIRacingGuide() {
         false});
 
     g.steps.push_back({4,
-        "Select devices in SHT",
+        "Select the ASIO device in SHT",
         "In the app's Device Picker:\n"
-        "1. Output (headphones): choose your headphones or headset.\n"
-        "2. Input (source): choose the virtual cable you installed.\n"
-        "3. Verify that 8 input channels are detected (shown in the input label).\n"
+        "1. Set Backend to 'ASIO'.\n"
+        "2. Select 'FlexASIO' as the ASIO driver.\n"
+        "3. Output (headphones): choose your headphones or headset.\n"
         "4. Click 'Apply' to start the spatial engine.",
         "",
         "",
@@ -98,20 +94,19 @@ static GameOnboardingGuide makeACCGuide() {
     g.gameIcon = "🏁";
 
     g.steps.push_back({1,
-        "Install a virtual audio cable",
-        "Same as iRacing: install VB-Audio Virtual Cable (Windows) or "
-        "BlackHole 16ch (macOS) to create an 8-channel virtual recording device.\n\n"
-        "After installation, verify the device appears in your OS sound settings "
-        "as a recording/input device with at least 8 channels.",
-        "https://vb-audio.com/Cable/",
-        kVirtualCableInstallCmd,
-        true});
+        "Install FlexASIO (ultra-low-latency ASIO bridge)",
+        "SHT uses FlexASIO to capture ACC's surround audio and render binaural "
+        "output with 3–12 ms end-to-end latency.  FlexASIO is free, open-source "
+        "(MIT), and requires no kernel driver.\n\n"
+        "Download and run the FlexASIO installer, then continue this guide.",
+        "https://github.com/dechamps/FlexASIO/releases",
+        kFlexASIOInstallCmd,
+        false});
 
     g.steps.push_back({2,
-        "Set ACC audio output to the virtual cable",
+        "Set ACC audio output to ASIO (FlexASIO)",
         "Open ACC → Settings → Audio.\n"
-        "1. Set 'Audio Device' to the virtual cable "
-        "(e.g. 'CABLE Input' or 'BlackHole 16ch').\n"
+        "1. Set 'Audio Device' to 'FlexASIO'.\n"
         "2. Set 'Speakers' configuration to '7.1 Surround'.\n"
         "3. Increase 'Master Volume' and individual channels to taste.\n"
         "4. Click Apply and restart ACC.",
@@ -130,12 +125,13 @@ static GameOnboardingGuide makeACCGuide() {
         false});
 
     g.steps.push_back({4,
-        "Select devices in SHT",
+        "Select the ASIO device in SHT",
         "In the app's Device Picker:\n"
-        "1. Output: choose your headphones.\n"
-        "2. Input: choose the virtual cable.\n"
-        "3. Select the 'ACC' preset for tuned elevation and width parameters.\n"
-        "4. Click 'Apply'.",
+        "1. Set Backend to 'ASIO'.\n"
+        "2. Select 'FlexASIO' as the ASIO driver.\n"
+        "3. Output: choose your headphones.\n"
+        "4. Select the 'ACC' preset for tuned elevation and width parameters.\n"
+        "5. Click 'Apply'.",
         "",
         "",
         false});

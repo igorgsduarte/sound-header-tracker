@@ -1,4 +1,5 @@
 #include "audio/DeviceManager.h"
+#include "audio/ASIOContext.h"
 
 #include <cstdio>
 #include <cstring>
@@ -127,6 +128,43 @@ bool DeviceManager::refresh() {
 #endif
 }
 
+int DeviceManager::refreshASIO() {
+    // Remove any previously enumerated ASIO entries (keep WASAPI entries).
+    devices_.erase(
+        std::remove_if(devices_.begin(), devices_.end(),
+            [](const AudioDeviceInfo& d) { return d.backend == DeviceBackend::ASIO; }),
+        devices_.end());
+
+    ASIOContext ctx;
+    const int found = ctx.enumerate();
+    if (found == 0) return 0;
+
+    // Start index after last WASAPI entry.
+    int nextIdx = 0;
+    for (const auto& d : devices_) nextIdx = (std::max)(nextIdx, d.index + 1);
+
+    for (const auto& drv : ctx.drivers()) {
+        AudioDeviceInfo d;
+        d.index              = nextIdx++;
+        d.name               = drv.name;
+        d.backend            = DeviceBackend::ASIO;
+        d.asioDriverName     = drv.name;
+        d.supportsASIO       = true;
+        d.supportsExclusive  = true;
+        d.defaultSampleRate  = 48000.0;
+        // ASIO drivers provide full-duplex — report 8ch in / 2ch out as
+        // default; actual channel count is queried when the driver is opened.
+        d.maxInputChannels   = 8;
+        d.maxOutputChannels  = 2;
+#ifdef _WIN32
+        d.isRenderEndpoint   = false; // not applicable for ASIO
+        d.wasapiId           = L"";   // not applicable
+#endif
+        devices_.push_back(std::move(d));
+    }
+    return found;
+}
+
 int DeviceManager::findByName(const std::string& pattern,
                                bool requireInput,
                                bool requireOutput) const noexcept {
@@ -148,16 +186,20 @@ int DeviceManager::findByName(const std::string& pattern,
 }
 
 void DeviceManager::printDevices() const {
-    std::printf("%-4s %-5s %-5s %-5s  %s\n", "Idx", "Flow", "In", "Out", "Name");
-    std::printf("---------------------------------------------------------\n");
+    std::printf("%-4s %-6s %-5s %-5s  %s\n", "Idx", "Back", "In", "Out", "Name");
+    std::printf("-----------------------------------------------------------\n");
     for (const auto& d : devices_) {
+        const char* backend = (d.backend == DeviceBackend::ASIO) ? "ASIO" : "WAPI";
 #ifdef _WIN32
-        const char* flow = d.isRenderEndpoint ? "OUT" : "IN";
+        const char* flow = (d.backend == DeviceBackend::ASIO)
+                             ? "ASIO"
+                             : (d.isRenderEndpoint ? "OUT" : "IN");
 #else
-        const char* flow = "?";
+        const char* flow = backend;
 #endif
-        std::printf("%-4d %-5s %-5d %-5d  %s\n",
-                    d.index, flow,
+        (void)flow;
+        std::printf("%-4d %-6s %-5d %-5d  %s\n",
+                    d.index, backend,
                     d.maxInputChannels, d.maxOutputChannels,
                     d.name.c_str());
     }

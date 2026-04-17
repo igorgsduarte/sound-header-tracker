@@ -35,4 +35,15 @@ struct Orientation {
     bool operator==(const Orientation&) const = default;
 };
 
+// Listener head position in 3-D space, as reported by OpenTrack.
+// Units: centimetres. Axes match the OpenTrack convention:
+//   x – lateral  (right = positive)
+//   y – vertical (up    = positive)
+//   z – depth    (forward = positive)
+struct HeadPosition {
+    float x = 0.0f;
+    float y = 0.0f;
+    float z = 0.0f;
+};
+
 } // namespace sht

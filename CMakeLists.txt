@@ -156,6 +156,10 @@ set(SHT_SOURCES
     src/app/GameOnboarding.cpp
     src/app/VirtualDeviceValidator.cpp
     src/app/DriverManager.cpp
+    src/app/ASIODriverValidator.cpp
+    # ASIO audio backend
+    src/audio/ASIOContext.cpp
+    src/audio/ASIOBackend.cpp
     # Utility
     src/util/Logger.cpp
 )
@@ -168,7 +172,16 @@ add_library(sht_lib STATIC ${SHT_SOURCES})
 target_include_directories(sht_lib
     PUBLIC
         ${CMAKE_CURRENT_SOURCE_DIR}/src
+        ${CMAKE_CURRENT_SOURCE_DIR}/extern/asio-sdk
 )
+
+# ASIO SDK detection: enable ASIO host code when asio_iface.h is present.
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/extern/asio-sdk/asio_iface.h")
+    target_compile_definitions(sht_lib PUBLIC SHT_HAS_ASIO)
+    message(STATUS "ASIO SDK found — ASIO backend enabled")
+else()
+    message(STATUS "ASIO SDK not found in extern/asio-sdk/ — ASIO backend disabled (WASAPI only)")
+endif()
 
 target_link_libraries(sht_lib
     PUBLIC
@@ -362,24 +375,38 @@ if(WIN32)
         "Delete '$SMPROGRAMS\\\\$STARTMENU_FOLDER\\\\Sound Head Tracker.lnk'"
     )
 
-    # SHT Virtual Audio driver installation / removal via pnputil.
-    # The driver artifacts (*.sys, *.inf, *.cat) are built by driver/build.bat
-    # and staged into out/driver/ before running CPack.
-    if(EXISTS "${CMAKE_SOURCE_DIR}/out/driver")
-        install(DIRECTORY "${CMAKE_SOURCE_DIR}/out/driver/"
-            DESTINATION driver
-            FILES_MATCHING
-                PATTERN "*.sys"
-                PATTERN "*.inf"
-                PATTERN "*.cat"
+    # FlexASIO silent installation (MIT license, bundled in installer).
+    # FlexASIO-setup.exe should be staged into extern/flexasio/ before running CPack.
+    # If not bundled, the installer will display a download link instead.
+    if(EXISTS "${CMAKE_SOURCE_DIR}/extern/flexasio/FlexASIO-setup.exe")
+        install(FILES "${CMAKE_SOURCE_DIR}/extern/flexasio/FlexASIO-setup.exe"
+            DESTINATION tools
+        )
+        set(CPACK_NSIS_EXTRA_INSTALL_COMMANDS
+            "# Install FlexASIO silently (requires admin rights already elevated by NSIS)\n\
+            ExecWait '\\\"$INSTDIR\\\\tools\\\\FlexASIO-setup.exe\\\" /S'\n\
+            # Write the default FlexASIO config to %APPDATA%\n\
+            FileOpen $0 \\\"$APPDATA\\\\FlexASIO.toml\\\" w\n\
+            FileWrite $0 '# FlexASIO configuration written by SHT installer$\\r$\\n'\n\
+            FileWrite $0 'backend = \\\"Windows WASAPI\\\"$\\r$\\n'\n\
+            FileWrite $0 'bufferSizeSamples = 256$\\r$\\n$\\r$\\n'\n\
+            FileWrite $0 '[input]$\\r$\\n'\n\
+            FileWrite $0 'wasapi.loopback = true$\\r$\\n$\\r$\\n'\n\
+            FileWrite $0 '[output]$\\r$\\n'\n\
+            FileClose $0"
+        )
+    else()
+        set(CPACK_NSIS_EXTRA_INSTALL_COMMANDS
+            "MessageBox MB_OK|MB_ICONINFORMATION \
+'FlexASIO not bundled with this installer.$\\r$\\n\
+For ultra-low-latency ASIO audio, download FlexASIO from:$\\r$\\n\
+https://github.com/dechamps/FlexASIO/releases$\\r$\\n\
+Install it then restart SHT.'"
         )
     endif()
 
-    set(CPACK_NSIS_EXTRA_INSTALL_COMMANDS
-        "ExecWait 'pnputil /add-driver \\\"$INSTDIR\\\\driver\\\\SHTVirtualAudio.inf\\\" /install'"
-    )
     set(CPACK_NSIS_EXTRA_UNINSTALL_COMMANDS
-        "ExecWait 'pnputil /delete-driver SHTVirtualAudio.inf /uninstall /force'"
+        "# FlexASIO uninstall is optional — user may want to keep it for other apps"
     )
 endif()
 

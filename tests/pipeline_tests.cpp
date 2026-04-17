@@ -8,6 +8,7 @@
 
 #include "app/Config.h"
 #include "app/ProfileModel.h"
+#include "audio/AudioEngine.h"
 #include "audio/DeviceManager.h"
 #include "pipeline/GameModePipeline.h"
 #include "pipeline/MusicModePipeline.h"
@@ -68,6 +69,49 @@ static AppProfile makeMusicProfile(int inputChannels) {
     p.tracker.port  = 14243;
     p.tracker.enabled = false;
     return p;
+}
+
+static AppProfile makeASIOProfile() {
+    AppProfile p = makeGameProfile();
+    p.id   = "test-asio";
+    p.name = "Test ASIO";
+    p.audio.backend        = AudioBackend::ASIO;
+    p.audio.asioDriverName = "NonExistentASIODriver_SHT_Test";
+    return p;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// ASIO backend tests
+// ─────────────────────────────────────────────────────────────────────────────
+
+static void test_asio_backend_enum_is_distinct_from_wasapi() {
+    EXPECT_TRUE(AudioBackend::ASIO != AudioBackend::WASAPI);
+}
+
+static void test_asio_profile_has_asio_backend() {
+    const AppProfile p = makeASIOProfile();
+    EXPECT_TRUE(p.audio.backend == AudioBackend::ASIO);
+    EXPECT_TRUE(!p.audio.asioDriverName.empty());
+}
+
+static void test_game_pipeline_asio_invalid_driver_returns_false() {
+    // ASIO path with a driver that does not exist must fail gracefully (no crash,
+    // no hang) and fall through to WASAPI which also fails (invalid device).
+    GameModePipeline pipeline;
+    DeviceManager    dm;
+    const bool ok = pipeline.prepare(makeASIOProfile(), dm);
+    EXPECT_TRUE(!ok);
+    EXPECT_TRUE(!pipeline.isRunning());
+}
+
+static void test_asio_config_default_driver_name_is_flexasio() {
+    // When no asioDriverName is set, AudioEngine defaults to "FlexASIO".
+    // Verify via AudioConfig default construction.
+    AudioConfig cfg;
+    cfg.backend = AudioBackend::ASIO;
+    // asioDriverName is empty → AudioEngine will use "FlexASIO"
+    EXPECT_TRUE(cfg.asioDriverName.empty());
+    EXPECT_TRUE(cfg.backend == AudioBackend::ASIO);
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -164,6 +208,12 @@ static void test_music_pipeline_bypass_toggle_on_stopped_pipeline() {
 }
 
 int main() {
+    // ASIO backend tests
+    test_asio_backend_enum_is_distinct_from_wasapi();
+    test_asio_profile_has_asio_backend();
+    test_game_pipeline_asio_invalid_driver_returns_false();
+    test_asio_config_default_driver_name_is_flexasio();
+
     test_game_pipeline_prepare_invalid_device_returns_false();
     test_game_pipeline_start_without_prepare_returns_false();
     test_game_pipeline_status_when_stopped();

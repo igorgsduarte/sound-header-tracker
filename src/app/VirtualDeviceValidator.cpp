@@ -1,5 +1,7 @@
 #include "app/VirtualDeviceValidator.h"
 
+#include "audio/ASIOContext.h"
+
 #include <algorithm>
 #include <cctype>
 #include <string>
@@ -27,15 +29,16 @@ ValidationIssue makeVdIssue(std::string code,
 
 } // namespace
 
-// SHT Virtual Audio driver endpoint name fragments (case-sensitive, substring match).
-// Only the bundled SHT driver is recognised — third-party cables are no longer supported.
-static constexpr const char* kSHTVirtualPatterns[] = {
-    "SHT Virtual Input",   // SHTVirtualAudio.sys render endpoint (loopback capture)
-    "SHT Virtual",         // any other SHT virtual endpoint
+// Legacy WASAPI virtual cable patterns — accepted as a fallback when no ASIO
+// driver is present.  FlexASIO (ASIO) is always preferred.
+static constexpr const char* kLegacyVirtualPatterns[] = {
+    "SHT Virtual Input", "SHT Virtual",
+    "VB-Audio", "CABLE Input", "Virtual Audio Cable",
+    "Voicemeeter", "BlackHole",
 };
 
 bool VirtualDeviceValidator::isVirtualByName(const std::string& name) noexcept {
-    for (const auto* pat : kSHTVirtualPatterns) {
+    for (const auto* pat : kLegacyVirtualPatterns) {
         if (name.find(pat) != std::string::npos)
             return true;
     }
@@ -46,7 +49,6 @@ const AudioDeviceInfo* VirtualDeviceValidator::findVirtualDevice(
     const DeviceManager& deviceManager) const {
     for (const auto& d : deviceManager.devices()) {
 #ifdef _WIN32
-        // "SHT Virtual Input" is a render endpoint — check maxOutputChannels for loopback.
         const int effectiveCh = d.isRenderEndpoint ? d.maxOutputChannels : d.maxInputChannels;
 #else
         const int effectiveCh = d.maxInputChannels;
@@ -61,11 +63,35 @@ ValidationReport VirtualDeviceValidator::validate(const DeviceManager& deviceMan
                                                    int configuredInputIndex) const {
     ValidationReport report;
 
-    // ── Detect any virtual device by name ────────────────────────────────────
+    // ── ASIO path (preferred) ────────────────────────────────────────────────
+    // FlexASIO with WASAPI loopback replaces the virtual audio cable entirely.
+    // If any ASIO driver is present we consider the capture requirement met.
+    ASIOContext asioCtx;
+    asioCtx.enumerate();
+    if (asioCtx.hasAnyDriver()) {
+        if (asioCtx.hasFlexASIO()) {
+            report.add(makeVdIssue(
+                "vd.asio-flexasio-ok",
+                "FlexASIO (ASIO) detected — WASAPI loopback capture ready.",
+                "FlexASIO provides ultra-low-latency ASIO I/O with WASAPI loopback input. "
+                "No virtual audio cable required.",
+                "",
+                ValidationStatus::Passed, ValidationSeverity::Info));
+        } else {
+            report.add(makeVdIssue(
+                "vd.asio-other-ok",
+                "ASIO driver detected: " + asioCtx.driverListSummary(),
+                "An ASIO driver is present. For automatic game audio loopback, "
+                "install FlexASIO (bundled with SHT) to enable WASAPI loopback capture.",
+                "Install FlexASIO via the SHT setup wizard for best results.",
+                ValidationStatus::Warning, ValidationSeverity::Warning));
+        }
+        return report;
+    }
+
+    // ── WASAPI fallback: named virtual device ────────────────────────────────
     const AudioDeviceInfo* virtualDev = findVirtualDevice(deviceManager);
     if (!virtualDev) {
-        // Fallback: check if the configured device has 8ch even without a
-        // recognisable name — power users may have renamed the device.
         if (configuredInputIndex >= 0) {
             for (const auto& d : deviceManager.devices()) {
                 if (d.index == configuredInputIndex &&
@@ -73,9 +99,10 @@ ValidationReport VirtualDeviceValidator::validate(const DeviceManager& deviceMan
                     report.add(makeVdIssue(
                         "vd.unnamed-8ch",
                         "Selected input device has 8 channels but is not a recognised "
-                        "virtual cable.",
+                        "ASIO driver or virtual cable.",
                         "Device: '" + d.name + "'.",
-                        "Verify this is a virtual loopback device that captures game audio.",
+                        "Install FlexASIO for automatic game audio loopback, or verify "
+                        "this is a virtual loopback device.",
                         ValidationStatus::Warning, ValidationSeverity::Warning));
                     return report;
                 }
@@ -84,17 +111,17 @@ ValidationReport VirtualDeviceValidator::validate(const DeviceManager& deviceMan
 
         report.add(makeVdIssue(
             "vd.not-found",
-            "SHT Virtual Audio driver not detected.",
-            "Games mode requires the SHT Virtual Input device (8-channel render endpoint) "
-            "to be present in the WASAPI device list.  It was not found.",
-            "Run the SHT installer to install the bundled SHT Virtual Audio driver "
-            "(shtvaudio.sys).  The installer creates 'SHT Virtual Input' and "
-            "'SHT Binaural Out' endpoints automatically.",
+            "No ASIO driver or virtual audio cable detected.",
+            "Games mode requires either FlexASIO (ASIO loopback) or a virtual audio cable "
+            "to capture game/music audio.",
+            "Install FlexASIO via the SHT setup wizard for ultra-low-latency "
+            "automatic game audio capture. Alternatively, install VB-Audio Cable "
+            "or BlackHole 16ch as a virtual audio cable.",
             ValidationStatus::Failed, ValidationSeverity::Error));
         return report;
     }
 
-    // ── Channel count ─────────────────────────────────────────────────────────
+    // ── Channel count check for legacy virtual device ─────────────────────────
 #ifdef _WIN32
     const int effectiveCh = virtualDev->isRenderEndpoint
                                 ? virtualDev->maxOutputChannels
@@ -105,27 +132,27 @@ ValidationReport VirtualDeviceValidator::validate(const DeviceManager& deviceMan
     if (effectiveCh < kRequiredChannels) {
         report.add(makeVdIssue(
             "vd.insufficient-channels",
-            "SHT Virtual Input found but reports fewer than 8 channels.",
+            "Virtual cable found but reports fewer than 8 channels.",
             "Device '" + virtualDev->name + "' reports " +
                 std::to_string(effectiveCh) + " channels; " +
                 std::to_string(kRequiredChannels) + " are required for 7.1 Games mode.",
-            "Reinstall the SHT Virtual Audio driver to restore the correct 8-channel format.",
+            "Install FlexASIO for ASIO loopback, or reinstall your virtual audio cable "
+            "with at least 8 channels.",
             ValidationStatus::Failed, ValidationSeverity::Error));
         return report;
     }
 
     // ── Selection mismatch warning ────────────────────────────────────────────
-    // If a virtual device is present but the user has selected a different
-    // input device, warn them.
     if (configuredInputIndex >= 0 && virtualDev->index != configuredInputIndex) {
         for (const auto& d : deviceManager.devices()) {
             if (d.index == configuredInputIndex) {
                 report.add(makeVdIssue(
                     "vd.selection-mismatch",
-                    "SHT Virtual Input is present but is not the selected input.",
+                    "Virtual audio cable is present but is not the selected input.",
                     "Virtual device: '" + virtualDev->name +
                         "', selected: '" + d.name + "'.",
-                    "Switch the input device to 'SHT Virtual Input' to capture game audio.",
+                    "Switch the input device to '" + virtualDev->name +
+                        "' to capture game audio.",
                     ValidationStatus::Warning, ValidationSeverity::Warning));
                 break;
             }
@@ -133,12 +160,12 @@ ValidationReport VirtualDeviceValidator::validate(const DeviceManager& deviceMan
     }
 
     if (report.issues.empty()) {
-        // All good — add a passing entry so the GUI can show a green tick.
         report.add(makeVdIssue(
             "vd.ok",
-            "SHT Virtual Input detected and ready.",
+            "Virtual audio cable detected and ready.",
             "Device: '" + virtualDev->name + "' (" +
-                std::to_string(effectiveCh) + " ch).",
+                std::to_string(effectiveCh) + " ch). "
+                "Consider installing FlexASIO for lower latency.",
             "",
             ValidationStatus::Passed, ValidationSeverity::Info));
     }

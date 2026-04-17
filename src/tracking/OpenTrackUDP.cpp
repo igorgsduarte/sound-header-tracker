@@ -25,25 +25,13 @@ namespace sht {
 
 namespace {
 
-// Valid orientation ranges (degrees) to prevent malicious or corrupted data.
-// These limits are generous to accommodate various tracking systems.
-constexpr float kMaxYawDeg   = 360.0f;
-constexpr float kMaxPitchDeg = 180.0f;
-constexpr float kMaxRollDeg  = 180.0f;
-
-// Validate that an orientation value is within acceptable bounds and is not NaN/Inf.
-[[nodiscard]] bool isValidOrientation(float yaw, float pitch, float roll) noexcept {
-    // Check for NaN or Inf
-    if (!std::isfinite(yaw) || !std::isfinite(pitch) || !std::isfinite(roll)) {
-        return false;
-    }
-    // Check reasonable bounds
-    if (std::abs(yaw) > kMaxYawDeg ||
-        std::abs(pitch) > kMaxPitchDeg ||
-        std::abs(roll) > kMaxRollDeg) {
-        return false;
-    }
-    return true;
+// Only reject NaN/Inf values. Range clamping is done in the DSP/UI layers
+// so we don't accidentally drop valid packets from trackers that report large
+// or unusual values (e.g. position in mm, yaw beyond ±180, pre-calibration spikes).
+[[nodiscard]] bool isValidPacket(float yaw, float pitch, float roll,
+                                  float x, float y, float z) noexcept {
+    return std::isfinite(yaw) && std::isfinite(pitch) && std::isfinite(roll)
+        && std::isfinite(x)   && std::isfinite(y)     && std::isfinite(z);
 }
 
 bool resolveBindHost(const std::string& host, sockaddr_in& addr) {
@@ -180,7 +168,6 @@ void OpenTrackUDP::stop() {
 }
 
 Orientation OpenTrackUDP::getOrientation() const noexcept {
-    // Try a bounded number of lock-free retries to avoid pathological CPU spin.
     for (int attempt = 0; attempt < 64; ++attempt) {
         uint32_t gen = orientationState_.generation.load(std::memory_order_acquire);
         if (gen & 1u) continue; // writer in progress
@@ -196,6 +183,25 @@ Orientation OpenTrackUDP::getOrientation() const noexcept {
         orientationState_.yaw.load(std::memory_order_relaxed),
         orientationState_.pitch.load(std::memory_order_relaxed),
         orientationState_.roll.load(std::memory_order_relaxed),
+    };
+}
+
+HeadPosition OpenTrackUDP::getPosition() const noexcept {
+    for (int attempt = 0; attempt < 64; ++attempt) {
+        uint32_t gen = orientationState_.generation.load(std::memory_order_acquire);
+        if (gen & 1u) continue;
+        float px = orientationState_.x.load(std::memory_order_relaxed) * -1;
+        float py = orientationState_.y.load(std::memory_order_relaxed) * -1;
+        float pz = orientationState_.z.load(std::memory_order_relaxed);
+        std::atomic_thread_fence(std::memory_order_acquire);
+        if (orientationState_.generation.load(std::memory_order_relaxed) == gen) {
+            return {px, py, pz};
+        }
+    }
+    return {
+        orientationState_.x.load(std::memory_order_relaxed),
+        orientationState_.y.load(std::memory_order_relaxed),
+        orientationState_.z.load(std::memory_order_relaxed),
     };
 }
 
@@ -229,11 +235,16 @@ void OpenTrackUDP::listenerLoop() {
         if (n <= 0) continue; // timeout or error — loop and check running_
 
         float y = 0.0f, p = 0.0f, rl = 0.0f;
+        float px = 0.0f, py = 0.0f, pz = 0.0f;
 
         if (n == kBinaryPacketSize) {
-            // Standard OpenTrack UDP binary protocol: 6 doubles, extract yaw/pitch/roll.
+            // Standard OpenTrack UDP binary protocol: 6 doubles.
+            // [0]=x [1]=y [2]=z (cm, position)  [3]=yaw [4]=pitch [5]=roll (degrees)
             double vals[6];
             std::memcpy(vals, buf, sizeof(vals));
+            px = static_cast<float>(vals[0]); // x — lateral
+            py = static_cast<float>(vals[1]); // y — vertical
+            pz = static_cast<float>(vals[2]); // z — depth/forward
             y  = static_cast<float>(vals[3]); // yaw
             p  = static_cast<float>(vals[4]); // pitch
             rl = static_cast<float>(vals[5]); // roll
@@ -245,16 +256,19 @@ void OpenTrackUDP::listenerLoop() {
             }
         }
 
-        if (!isValidOrientation(y, p, rl)) {
+        if (!isValidPacket(y, p, rl, px, py, pz)) {
             continue; // discard out-of-range or NaN/Inf values
         }
 
         // Seqlock-style atomic write: odd generation = write in progress.
         (void)orientationState_.generation.fetch_add(1u, std::memory_order_relaxed);
 
-        orientationState_.yaw.store(y,  std::memory_order_relaxed);
-        orientationState_.pitch.store(p, std::memory_order_relaxed);
-        orientationState_.roll.store(rl, std::memory_order_relaxed);
+        orientationState_.yaw.store(y,   std::memory_order_relaxed);
+        orientationState_.pitch.store(p,  std::memory_order_relaxed);
+        orientationState_.roll.store(rl,  std::memory_order_relaxed);
+        orientationState_.x.store(px,     std::memory_order_relaxed);
+        orientationState_.y.store(py,     std::memory_order_relaxed);
+        orientationState_.z.store(pz,     std::memory_order_relaxed);
 
         std::atomic_thread_fence(std::memory_order_release);
         orientationState_.generation.fetch_add(1u, std::memory_order_release);

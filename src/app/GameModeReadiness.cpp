@@ -1,6 +1,8 @@
 #include "app/GameModeReadiness.h"
 
+#include "app/DriverManager.h"
 #include "audio/Ambisonics.h"  // kSurroundChannels
+#include "audio/ASIOContext.h"
 
 #include <filesystem>
 #include <string>
@@ -26,56 +28,70 @@ GameModeReadiness checkGameModeReadiness(const AppConfig&     config,
         r.outputDeviceNote = "No stereo output device found. Connect headphones.";
     }
 
-    // ── 7.1 input (virtual audio cable) ──────────────────────────────────────
-    // We rely on VirtualDeviceValidator for naming details; here we just check
-    // that at least one input device satisfies the 8-channel requirement.
-    for (const auto& d : devices) {
-        if (d.maxInputChannels >= static_cast<int>(kSurroundChannels)) {
-            if (config.engine.inputDevice < 0 || d.index == config.engine.inputDevice) {
-                r.inputChannels     = true;
-                r.inputChannelNote  = d.name + " (" +
-                    std::to_string(d.maxInputChannels) + " ch)";
-                break;
-            }
-        }
-    }
-    if (!r.inputChannels) {
-        r.inputChannelNote = "No 8-channel input found. Install a virtual audio cable.";
-    }
+    // ── ASIO driver check (preferred — ultra-low latency) ─────────────────────
+    // ASIO with FlexASIO replaces the virtual audio cable: FlexASIO provides
+    // a WASAPI loopback input channel so games/music apps are captured without
+    // routing through a virtual device.
+    ASIOContext asioCtx;
+    asioCtx.enumerate();
+    if (asioCtx.hasAnyDriver()) {
+        r.inputChannels    = true;
+        r.virtualDevice    = true;
 
-    // ── Virtual device presence (named-pattern heuristic) ───────────────────
-    // Full details are delegated to VirtualDeviceValidator; here we mirror the
-    // check so GameModeReadiness is self-contained and GUI-ready.
-    // SHT's own driver is checked first, then third-party cables as fallback.
-    static constexpr const char* kVirtualPatterns[] = {
-        "SHT Virtual Input", "SHT Virtual",
-        "VB-Audio", "CABLE Input", "Virtual Audio Cable",
-        "Voicemeeter", "BlackHole",
-    };
-    for (const auto& d : devices) {
-        if (d.maxInputChannels >= static_cast<int>(kSurroundChannels)) {
-            for (const auto* pat : kVirtualPatterns) {
-                if (d.name.find(pat) != std::string::npos) {
-                    r.virtualDevice     = true;
-                    r.virtualDeviceNote = "Detected: " + d.name;
+        if (asioCtx.hasFlexASIO()) {
+            r.inputChannelNote  = "FlexASIO (ASIO loopback — ultra-low latency)";
+            r.virtualDeviceNote = "FlexASIO installed — WASAPI loopback capture ready.";
+        } else {
+            r.inputChannelNote  = "ASIO driver: " + asioCtx.driverListSummary();
+            r.virtualDeviceNote =
+                "ASIO driver found. For best game routing install FlexASIO "
+                "(bundled with SHT) to enable WASAPI loopback capture.";
+        }
+    } else {
+        // Fallback: check device manager for WASAPI 8-channel input / virtual cable
+        for (const auto& d : devices) {
+            if (d.maxInputChannels >= static_cast<int>(kSurroundChannels)) {
+                if (config.engine.inputDevice < 0 || d.index == config.engine.inputDevice) {
+                    r.inputChannels    = true;
+                    r.inputChannelNote = d.name + " (" +
+                        std::to_string(d.maxInputChannels) + " ch)";
                     break;
                 }
             }
         }
-        if (r.virtualDevice) break;
-    }
-    if (!r.virtualDevice) {
-        r.virtualDeviceNote =
-            "No virtual audio cable detected. "
-            "Reinstall SHT to install the bundled SHT Virtual Audio driver, "
-            "or install VB-Audio Cable / BlackHole 16ch as an alternative.";
+        if (!r.inputChannels) {
+            r.inputChannelNote =
+                "No 8-channel audio input found. Install FlexASIO (ASIO) "
+                "for automatic loopback capture, or install a virtual audio cable.";
+        }
+
+        // Check for legacy virtual cable patterns as fallback
+        static constexpr const char* kVirtualPatterns[] = {
+            "VB-Audio", "CABLE Input", "Virtual Audio Cable",
+            "Voicemeeter", "BlackHole",
+        };
+        for (const auto& d : devices) {
+            if (d.maxInputChannels >= static_cast<int>(kSurroundChannels)) {
+                for (const auto* pat : kVirtualPatterns) {
+                    if (d.name.find(pat) != std::string::npos) {
+                        r.virtualDevice     = true;
+                        r.virtualDeviceNote = "Detected: " + d.name +
+                            " (legacy virtual cable — consider switching to FlexASIO)";
+                        break;
+                    }
+                }
+            }
+            if (r.virtualDevice) break;
+        }
+        if (!r.virtualDevice) {
+            r.virtualDeviceNote =
+                "No ASIO driver or virtual audio cable detected. "
+                "Install FlexASIO via the SHT setup wizard for automatic "
+                "game audio capture with ultra-low latency.";
+        }
     }
 
     // ── Head tracker (optional) ───────────────────────────────────────────────
-    // We cannot actually ping the daemon here without owning a socket, so we
-    // derive readiness from config: if trackerHost/Port are non-default, the
-    // user has configured tracking and we optimistically flag it as ready.
-    // The TrackingConfigPresenter owns the live connectivity check.
     if (!config.engine.trackerHost.empty() &&
         config.engine.trackerPort > 0 &&
         config.engine.trackerPort < 65536) {

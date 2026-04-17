@@ -1,5 +1,6 @@
 #pragma once
 #include "audio/Ambisonics.h"
+#include "audio/ASIOBackend.h"
 #include "audio/BinauralRenderer.h"
 #include "audio/DeviceManager.h"
 #include "hrtf/HRTFLoader.h"
@@ -10,6 +11,8 @@
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
+#include <string>
 #include <thread>
 
 #ifdef _WIN32
@@ -23,23 +26,36 @@ namespace sht {
 
 // Selects the audio processing path used by AudioEngine.
 enum class AudioEngineMode {
-    // 7.1 surround loopback from "SHT Virtual Input" → B-format → binaural stereo (Games).
+    // 7.1 surround loopback → B-format → binaural stereo (Games).
     Surround71Binaural,
-    // Mono/stereo capture from a physical device → binaural stereo (Music).
-    // Head-locked by default; attach a tracker to enable world-locked mode.
+    // Mono/stereo capture → binaural stereo (Music).
     StereoBinaural,
+};
+
+// Selects the underlying audio driver backend.
+enum class AudioBackend {
+    // WASAPI (Windows Audio Session API) — default, no extra drivers required.
+    // Output supports shared and exclusive modes. Input via WASAPI loopback.
+    WASAPI,
+    // ASIO (Steinberg Audio Stream Input/Output) — ultra-low latency.
+    // Requires an ASIO driver (e.g. FlexASIO) installed on the system.
+    // When selected, ASIOBackend handles both capture (loopback) and render.
+    ASIO,
 };
 
 struct AudioConfig {
     double          sampleRate      = 48000.0;
-    std::size_t     bufferSize      = 64;
-    int             inputDevice     = -1;   // -1 = default
-    int             outputDevice    = -1;
+    std::size_t     bufferSize      = 256;
+    int             inputDevice     = -1;   // -1 = default (WASAPI only)
+    int             outputDevice    = -1;   // -1 = default (WASAPI only)
     int             inputChannels   = 8;
     int             outputChannels  = 2;
     std::string     hrtfPath;
     AudioEngineMode engineMode      = AudioEngineMode::Surround71Binaural;
-    // When true, attempt WASAPI exclusive mode for the output device.
+    AudioBackend    backend         = AudioBackend::WASAPI;
+    // ASIO driver name (used when backend == ASIO), e.g. "FlexASIO".
+    std::string     asioDriverName;
+    // WASAPI exclusive mode (backend == WASAPI only).
     bool            exclusiveOutput = false;
     // Tracker-loss detection: after this many ms of silence the engine begins
     // slewing the orientation back to (0,0,0).
@@ -49,21 +65,23 @@ struct AudioConfig {
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Main real-time audio engine — WASAPI backend (Windows only).
+// Main real-time audio engine — supports WASAPI (default) and ASIO backends.
 //
 // Audio thread rules (enforced):
 //   - No dynamic memory allocation
 //   - No mutex locks
 //   - No blocking I/O
 //
-// Games mode: loopback-captures "SHT Virtual Input" (8ch WASAPI render endpoint),
-// encodes to B-format Ambisonics, applies head rotation, binaural renders to
-// the user-selected physical output device (headphones, BT, etc.).
+// WASAPI mode:
+//   Games/Music mode: loopback-captures system audio via WASAPI loopback,
+//   encodes to B-format Ambisonics, applies head rotation, binaural renders
+//   to the user-selected physical output device (headphones, BT, etc.).
 //
-// Music mode: loopback-captures "SHT Virtual Input" (stereo apps output to it),
-// extracts FL/FR channels, zero-pads to 8ch, applies the same DSP chain.
-// The user sets Chrome/Spotify/etc. to output to "SHT Virtual Input" in Windows
-// Sound settings; SHT renders HRTF-processed stereo to the physical headset.
+// ASIO mode (AudioBackend::ASIO):
+//   Delegates entirely to ASIOBackend. The ASIO bufferSwitch callback is the
+//   hot-path instead of the WASAPI render thread. Requires an ASIO driver such
+//   as FlexASIO to be installed. FlexASIO exposes WASAPI loopback as an ASIO
+//   input channel, eliminating the need for a virtual audio device driver.
 // ─────────────────────────────────────────────────────────────────────────────
 class AudioEngine {
 public:
@@ -80,12 +98,14 @@ public:
     // Safe to call from any thread — uses an atomic store.
     void setBypass(bool bypass) noexcept {
         bypass_.store(bypass, std::memory_order_release);
+        if (asioBackend_) asioBackend_->setBypass(bypass);
     }
     [[nodiscard]] bool isBypassed() const noexcept {
         return bypass_.load(std::memory_order_acquire);
     }
 
     // dm is used to resolve device indices to WASAPI endpoint IDs.
+    // Ignored when cfg.backend == AudioBackend::ASIO (ASIO uses driver names).
     bool open(const AudioConfig& cfg, const DeviceManager& dm);
     bool start();
     void stop();
@@ -95,20 +115,36 @@ public:
 
     // Diagnostics: last audio-thread processing duration (ms).
     [[nodiscard]] double lastCallbackMs() const noexcept {
+        if (activeBackend_ == AudioBackend::ASIO && asioBackend_)
+            return asioBackend_->lastCallbackMs();
         return lastCallbackMs_.load(std::memory_order_relaxed);
     }
 
     // Diagnostics: cumulative count of render-buffer underruns since start().
     [[nodiscard]] uint64_t dropoutCount() const noexcept {
+        if (activeBackend_ == AudioBackend::ASIO && asioBackend_)
+            return asioBackend_->dropoutCount();
         return dropoutCount_.load(std::memory_order_relaxed);
     }
 
+    // Active backend (set after open() succeeds).
+    [[nodiscard]] AudioBackend activeBackend() const noexcept { return activeBackend_; }
+
 private:
+    // WASAPI-specific helpers
     void audioThread();
     void drainCapture();
     void processBlock(std::size_t frames, float* output);
 
+    AudioBackend activeBackend_{AudioBackend::WASAPI};
+
+    // ── ASIO backend (heap-allocated on demand when cfg.backend == ASIO) ──────
+    // Stored as unique_ptr to avoid placing the 256KB ASIO ring buffer on the
+    // stack when AudioEngine is a value member of GameModePipeline / tests.
+    std::unique_ptr<ASIOBackend> asioBackend_;
+
 #ifdef _WIN32
+    // ── WASAPI backend resources ───────────────────────────────────────────────
     IMMDevice*           captureDevice_{nullptr};
     IAudioClient*        captureClient_{nullptr};
     IAudioCaptureClient* captureReader_{nullptr};
@@ -144,8 +180,9 @@ private:
     std::size_t ringWriteFrame_{0};
     std::size_t ringReadFrame_{0};
 
-    // Tracking-loss slerp state (audio-thread only — no locking needed).
-    OpenTrackUDP* tracker_{nullptr};
+    // Tracker and HRTF references (set before open())
+    OpenTrackUDP*       tracker_{nullptr};
+    const HRTFLoader*   hrtfLoader_{nullptr};  // cached for lazy ASIO backend init
     uint32_t      lastSeenGeneration_{0};
     uint64_t      staleSamples_{0};
     Orientation   smoothOrientation_{};

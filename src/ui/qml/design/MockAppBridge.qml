@@ -25,7 +25,7 @@ QtObject {
     property string activeMode:           "music"
 
     // ── Signals ───────────────────────────────────────────────────────────────
-    signal radarUpdated(var sources, real yaw, real pitch)
+    signal radarUpdated(var sources, real yaw, real pitch, real headX, real headY, real headZ)
 
     // ── Methods (mirror AppBridge slots/invokables) ───────────────────────────
     function toggleProcessing() {
@@ -57,7 +57,7 @@ QtObject {
                 { azimuth: 45,  elevation:  10, intensity: 0.8 },
                 { azimuth: -30, elevation: -5,  intensity: 0.5 }
             ]
-            root.radarUpdated(sources, 15.0, 5.0)
+            root.radarUpdated(sources, 15.0, 5.0, -8.0, 3.5, 12.0)
         }
     }
 }

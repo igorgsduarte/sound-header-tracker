@@ -58,6 +58,8 @@ bool MusicModePipeline::prepare(const AppProfile& profile, DeviceManager& devMgr
     audioCfg.inputChannels  = profile.audio.inputChannels;  // 1 or 2 for Music mode
     audioCfg.outputChannels = profile.audio.outputChannels;
     audioCfg.exclusiveOutput = profile.audio.exclusiveOutput;
+    audioCfg.backend        = profile.audio.backend;
+    audioCfg.asioDriverName = profile.audio.asioDriverName;
     audioCfg.engineMode     = AudioEngineMode::StereoBinaural;
 
     if (!engine_.open(audioCfg, devMgr)) {
@@ -127,6 +129,7 @@ PipelineStatus MusicModePipeline::status() const {
     s.lastCallbackMs = engine_.lastCallbackMs();
     s.dropoutCount   = engine_.dropoutCount();
     s.activePresetId = profile_.activePresetId;
+    s.lastPacketGeneration = tracker_ ? tracker_->lastPacketGeneration() : 0u;
     return s;
 }
 
@@ -150,9 +153,11 @@ SpatialRadarViewModel MusicModePipeline::spatialSnapshot() const {
     // Query current head orientation from tracker (lock-free) if available
     if (tracker_ && tracker_->isRunning()) {
         snap.headOrientation = tracker_->getOrientation();
+        snap.headPosition    = tracker_->getPosition();
         snap.hasValidTracker = true;
     } else {
         snap.headOrientation = Orientation{};
+        snap.headPosition    = HeadPosition{};
         snap.hasValidTracker = false;
     }
 

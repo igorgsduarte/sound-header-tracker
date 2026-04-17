@@ -68,9 +68,40 @@ AudioEngine::~AudioEngine() {
 
 void AudioEngine::setHRTF(const HRTFLoader& loader) {
     renderer_.setHRTF(loader);
+    if (asioBackend_) asioBackend_->setHRTF(loader);
+    hrtfLoader_ = &loader;
 }
 
 bool AudioEngine::open(const AudioConfig& cfg, const DeviceManager& dm) {
+    // ── ASIO backend dispatch ─────────────────────────────────────────────────
+    if (cfg.backend == AudioBackend::ASIO) {
+        if (!asioBackend_) {
+            asioBackend_ = std::make_unique<ASIOBackend>();
+            if (hrtfLoader_) asioBackend_->setHRTF(*hrtfLoader_);
+        }
+        asioBackend_->setTracker(tracker_);
+        asioBackend_->setBypass(bypass_.load(std::memory_order_acquire));
+
+        ASIOStreamConfig asioCfg;
+        asioCfg.driverName     = cfg.asioDriverName.empty() ? "FlexASIO" : cfg.asioDriverName;
+        asioCfg.sampleRate     = cfg.sampleRate;
+        asioCfg.bufferSize     = static_cast<int>(cfg.bufferSize);
+        asioCfg.inputChannels  = cfg.inputChannels;
+        asioCfg.outputChannels = cfg.outputChannels;
+        asioCfg.loopbackInput  = true;
+
+        if (!asioBackend_->open(asioCfg)) {
+            SHT_LOG_ERROR("AudioEngine", "ASIO backend failed to open — falling back to WASAPI");
+            activeBackend_ = AudioBackend::WASAPI;
+            // Fall through to WASAPI path
+        } else {
+            activeBackend_ = AudioBackend::ASIO;
+            return true;
+        }
+    }
+
+    activeBackend_ = AudioBackend::WASAPI;
+    // ── WASAPI backend ────────────────────────────────────────────────────────
     if (cfg.sampleRate <= 0.0) {
         std::fprintf(stderr, "[AudioEngine] Invalid sample rate: %.3f\n", cfg.sampleRate);
         return false;
@@ -334,6 +365,12 @@ bool AudioEngine::open(const AudioConfig& cfg, const DeviceManager& dm) {
 }
 
 bool AudioEngine::start() {
+    if (activeBackend_ == AudioBackend::ASIO) {
+        if (!asioBackend_) return false;
+        const bool ok = asioBackend_->start();
+        if (ok) running_.store(true, std::memory_order_release);
+        return ok;
+    }
     if (!captureClient_ || !renderClient_) return false;
     dropoutCount_.store(0, std::memory_order_relaxed);
 
@@ -354,6 +391,11 @@ bool AudioEngine::start() {
 }
 
 void AudioEngine::stop() {
+    if (activeBackend_ == AudioBackend::ASIO) {
+        if (asioBackend_) asioBackend_->stop();
+        running_.store(false, std::memory_order_release);
+        return;
+    }
     if (!running_.exchange(false, std::memory_order_release)) return;
     if (renderEvent_) SetEvent(renderEvent_); // wake sleeping thread
     if (thread_.joinable()) thread_.join();
@@ -362,6 +404,11 @@ void AudioEngine::stop() {
 }
 
 void AudioEngine::close() {
+    if (activeBackend_ == AudioBackend::ASIO) {
+        if (asioBackend_) asioBackend_->close();
+        running_.store(false, std::memory_order_release);
+        return;
+    }
     stop(); // idempotent — safe to call multiple times
     if (renderWriter_)  { renderWriter_->Release();  renderWriter_  = nullptr; }
     if (renderClient_)  { renderClient_->Release();  renderClient_  = nullptr; }

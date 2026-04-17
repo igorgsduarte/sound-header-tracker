@@ -4,9 +4,9 @@
 
 namespace sht {
 
-// Current installation state of the SHTVirtualAudio kernel driver.
+// Current installation state of a driver or external component.
 enum class DriverInstallState {
-    Installed,      // driver is present and device is enumerated
+    Installed,      // driver is present and ready
     Missing,        // driver not found on this system
     PendingReboot,  // driver installed but a reboot is required to activate
     Unknown,        // state could not be determined (non-Windows or API error)
@@ -15,43 +15,68 @@ enum class DriverInstallState {
 // ─────────────────────────────────────────────────────────────────────────────
 // DriverManager
 //
-// Queries whether the SHTVirtualAudio.sys kernel driver is installed.
-// The driver exposes two render endpoints:
-//   "SHT Virtual Input"  — 8ch 7.1; games send audio here, SHT reads loopback
-//   "SHT Binaural Out"   — 2ch stereo; SHT writes binaural, headphone app reads
+// Manages detection and installation of external audio components used by SHT:
 //
-// Read-only: does NOT install or remove drivers.
-// Driver installation is performed by the NSIS installer (pnputil /add-driver).
+//   FlexASIO  — the recommended ASIO driver. Provides WASAPI loopback capture
+//               and ultra-low latency render. MIT-licensed, bundled with SHT.
+//               Replaces the legacy SHTVirtualAudio.sys WDM kernel driver.
 //
 // All methods are const and safe to call from any thread.
 // ─────────────────────────────────────────────────────────────────────────────
 class DriverManager {
 public:
-    // Hardware ID registered in SHTVirtualAudio.inf.
-    static constexpr const char* kHardwareId       = "ROOT\\SHTVirtualAudio";
+    // ── FlexASIO ──────────────────────────────────────────────────────────────
 
-    // Friendly name prefixes used by the two virtual endpoints.
+    // Registry value name that FlexASIO writes on install.
+    static constexpr const char* kFlexASIORegistryKey = "SOFTWARE\\FlexASIO";
+    // ASIO driver name as registered under HKLM\SOFTWARE\ASIO.
+    static constexpr const char* kFlexASIODriverName  = "FlexASIO";
+
+    // Query whether FlexASIO is installed (registry check).
+    [[nodiscard]] DriverInstallState queryFlexASIOState() const noexcept;
+
+    [[nodiscard]] bool isFlexASIOInstalled()     const noexcept;
+    [[nodiscard]] bool isFlexASIOPendingReboot() const noexcept;
+
+    // Human-readable description of the FlexASIO state.
+    [[nodiscard]] std::string flexASIOStatusDescription() const;
+
+    // Silently install FlexASIO from the given setup exe path.
+    // Uses ShellExecuteEx with "runas" (UAC prompt if not elevated).
+    // setupExePath should point to FlexASIO-setup.exe.
+    // Returns new DriverInstallState after the install attempt.
+    [[nodiscard]] DriverInstallState installFlexASIO(
+        const std::string& setupExePath) const noexcept;
+
+    // Write a minimal FlexASIO.toml to %APPDATA%\FlexASIO.toml enabling
+    // WASAPI loopback capture and setting the output device.
+    // outputDeviceName: Windows audio device name (empty = use system default).
+    // Returns true on success.
+    [[nodiscard]] bool writeFlexASIOConfig(
+        const std::string& outputDeviceName,
+        int                bufferSizeSamples = 256) const noexcept;
+
+    // ── Legacy (deprecated) ───────────────────────────────────────────────────
+    // The SHTVirtualAudio.sys kernel driver is no longer used.
+    // These methods are retained for compatibility with existing code that
+    // checks the old driver state during migration / uninstall.
+
+    [[deprecated("SHTVirtualAudio.sys is replaced by FlexASIO.")]]
+    static constexpr const char* kHardwareId       = "ROOT\\SHTVirtualAudio";
+    [[deprecated("SHTVirtualAudio.sys is replaced by FlexASIO.")]]
     static constexpr const char* kVirtualInputName = "SHT Virtual Input";
+    [[deprecated("SHTVirtualAudio.sys is replaced by FlexASIO.")]]
     static constexpr const char* kBinauralOutName  = "SHT Binaural Out";
 
-    // Query the current driver installation state.
-    // On non-Windows platforms always returns DriverInstallState::Unknown.
-    [[nodiscard]] DriverInstallState queryInstallState() const noexcept;
-
-    // Convenience helpers built on queryInstallState().
+    [[deprecated("Use queryFlexASIOState()")]]
+    [[nodiscard]] DriverInstallState queryInstallState()   const noexcept;
+    [[deprecated("Use isFlexASIOInstalled()")]]
     [[nodiscard]] bool isInstalled()     const noexcept;
+    [[deprecated("Use isFlexASIOPendingReboot()")]]
     [[nodiscard]] bool isPendingReboot() const noexcept;
-
-    // Human-readable description of the current state (for diagnostics / UI).
+    [[deprecated("Use flexASIOStatusDescription()")]]
     [[nodiscard]] std::string statusDescription() const;
-
-    // Install the driver from the given .inf file path.
-    // Requires elevation: on Windows this launches pnputil via ShellExecuteEx
-    // with the "runas" verb, showing a UAC prompt to the user if the process
-    // is not already elevated.
-    // Returns the new DriverInstallState after the install attempt.
-    // Returns Unknown if infPath does not exist or the install fails.
-    // On non-Windows platforms always returns Unknown.
+    [[deprecated("Use installFlexASIO()")]]
     [[nodiscard]] DriverInstallState install(const std::string& infPath) const noexcept;
 };
 
