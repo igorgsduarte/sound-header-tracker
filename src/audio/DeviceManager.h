@@ -70,6 +70,10 @@ public:
                                  bool requireInput  = false,
                                  bool requireOutput = false) const noexcept;
 
+    // Return a pointer to the device with the given PortAudio index, or nullptr
+    // if no such device exists in the current enumeration.
+    [[nodiscard]] const AudioDeviceInfo* findDevice(int index) const noexcept;
+
     // Validate that the selected input/output pair can open the requested stream.
     [[nodiscard]] DeviceValidationReport validateSelection(const AudioStreamRequest& request) const;
 

@@ -27,9 +27,9 @@ Item {
     // ── Background ─────────────────────────────────────────────────────────
     Rectangle {
         anchors.fill: parent
-        color:        "#111111"
+        color:        "#121214"
         radius:       15
-        border.color: "#2C2C2E"
+        border.color: "#3A3A3C"
         border.width: 1
     }
 
@@ -149,7 +149,7 @@ Item {
                             CustomComboBox {
                                 id: bufferCombo
                                 Layout.fillWidth: true
-                                model: ["64", "128", "256", "512", "1024"]
+                                model: ["64", "128", "256", "512"]
                                 currentIndex: {
                                     const v = String(bridge.bufferSize)
                                     const idx = model.indexOf(v)
@@ -260,6 +260,130 @@ Item {
                         Layout.fillWidth: true
                         value: bridge.smoothingFactor
                         onMoved: bridge.setSmoothingFactor(value)
+                    }
+
+                    // ── Diagnostics ──────────────────────────────────────────
+                    Item { Layout.preferredHeight: 6 }
+
+                    Text {
+                        text: "Diagnóstico"
+                        color: "#8E8E93"
+                        font.pixelSize: 12
+                        font.weight: Font.Medium
+                    }
+
+                    Rectangle {
+                        Layout.fillWidth: true
+                        color: "#1C1C1E"
+                        radius: 8
+                        border.color: "#3A3A3C"
+                        border.width: 1
+                        implicitHeight: diagCol.implicitHeight + 16
+
+                        ColumnLayout {
+                            id: diagCol
+                            anchors { left: parent.left; right: parent.right; top: parent.top; margins: 10 }
+                            spacing: 6
+
+                            // Virtual device
+                            RowLayout {
+                                spacing: 6
+                                Text {
+                                    text: bridge.virtualDeviceStatus === "ok" ? "✓" : "✗"
+                                    color: bridge.virtualDeviceStatus === "ok" ? "#4CAF50" : "#FF5252"
+                                    font.pixelSize: 13
+                                    font.weight: Font.Bold
+                                }
+                                Text {
+                                    text: {
+                                        if (bridge.virtualDeviceStatus === "ok")
+                                            return "Virtual audio cable detectado"
+                                        if (bridge.virtualDeviceStatus === "insufficient-channels")
+                                            return "Virtual cable com canais insuficientes (< 8ch)"
+                                        return "Virtual audio cable não encontrado"
+                                    }
+                                    color: "#CCCCCC"; font.pixelSize: 11
+                                }
+                            }
+
+                            // Pipeline running
+                            RowLayout {
+                                spacing: 6
+                                Text {
+                                    text: bridge.pipelineRunning ? "✓" : "✗"
+                                    color: bridge.pipelineRunning ? "#4CAF50" : "#FFC107"
+                                    font.pixelSize: 13; font.weight: Font.Bold
+                                }
+                                Text {
+                                    text: bridge.pipelineRunning
+                                          ? "Pipeline de áudio rodando"
+                                          : "Pipeline parado (pressione ⏻ para iniciar)"
+                                    color: "#CCCCCC"; font.pixelSize: 11
+                                }
+                            }
+
+                            // Tracker
+                            RowLayout {
+                                spacing: 6
+                                Text {
+                                    text: bridge.trackerReceivingData ? "✓" : "○"
+                                    color: bridge.trackerReceivingData ? "#4CAF50" : "#FFC107"
+                                    font.pixelSize: 13; font.weight: Font.Bold
+                                }
+                                Text {
+                                    text: bridge.trackerReceivingData
+                                          ? "OpenTrack conectado (UDP ativo)"
+                                          : "Aguardando OpenTrack na porta " + bridge.trackerPort
+                                    color: "#CCCCCC"; font.pixelSize: 11
+                                }
+                            }
+
+                            // Driver
+                            RowLayout {
+                                spacing: 6
+                                Text {
+                                    text: bridge.driverInstalled ? "✓" : "○"
+                                    color: bridge.driverInstalled ? "#4CAF50" : "#8E8E93"
+                                    font.pixelSize: 13; font.weight: Font.Bold
+                                }
+                                Text {
+                                    text: bridge.driverStatus
+                                    color: "#CCCCCC"; font.pixelSize: 11
+                                }
+                            }
+
+                            // DSP latency (only when running)
+                            Text {
+                                visible: bridge.pipelineRunning
+                                text: "DSP latência: " + bridge.dspLatencyMs.toFixed(2) + " ms"
+                                color: "#8E8E93"; font.pixelSize: 10
+                            }
+                        }
+                    }
+
+                    // Refresh devices button
+                    Button {
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 36
+                        text: "🔄  Atualizar dispositivos"
+
+                        background: Rectangle {
+                            color:        parent.hovered ? "#3A3A3C" : "#2C2C2E"
+                            radius:       8
+                            border.color: "#3A3A3C"
+                            border.width: 1
+                        }
+
+                        contentItem: Text {
+                            text:  parent.text
+                            color: "#7B1FA2"
+                            font.pixelSize: 12
+                            font.weight:    Font.Medium
+                            horizontalAlignment: Text.AlignHCenter
+                            verticalAlignment:   Text.AlignVCenter
+                        }
+
+                        onClicked: bridge.refreshDevices()
                     }
                 }
             }

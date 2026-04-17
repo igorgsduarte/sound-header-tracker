@@ -69,6 +69,18 @@ class AppBridge : public QObject {
     Q_PROPERTY(bool driverInstalled READ driverInstalled NOTIFY driverInstalledChanged)
     Q_PROPERTY(QString driverStatus READ driverStatus    NOTIFY driverInstalledChanged)
 
+    // Last pipeline or validation error message (empty when OK)
+    Q_PROPERTY(QString lastError READ lastError NOTIFY lastErrorChanged)
+
+    // Virtual device status: "ok", "missing", "insufficient-channels", "unnamed"
+    Q_PROPERTY(QString virtualDeviceStatus READ virtualDeviceStatus NOTIFY availableDevicesChanged)
+
+    // Application state string: "loading", "ready", "error", "safe-mode"
+    Q_PROPERTY(QString appState READ appState NOTIFY appStateChanged)
+
+    // DSP callback latency in milliseconds
+    Q_PROPERTY(double dspLatencyMs READ dspLatencyMs NOTIFY dspLatencyMsChanged)
+
 public:
     explicit AppBridge(AppConfig config, std::string configPath, QObject* parent = nullptr);
     ~AppBridge() override;
@@ -93,6 +105,10 @@ public:
     [[nodiscard]] bool        hrtfUsingFallback()    const;
     [[nodiscard]] bool        driverInstalled()      const;
     [[nodiscard]] QString     driverStatus()         const;
+    [[nodiscard]] QString     lastError()            const;
+    [[nodiscard]] QString     virtualDeviceStatus()  const;
+    [[nodiscard]] QString     appState()             const;
+    [[nodiscard]] double      dspLatencyMs()         const;
 
     // ── Invokable methods ─────────────────────────────────────────────────────
     Q_INVOKABLE void toggleProcessing();
@@ -107,6 +123,8 @@ public:
     Q_INVOKABLE void setHrtfPath(QString path);
     Q_INVOKABLE void setSmoothingFactor(double v);
     Q_INVOKABLE void setMode(QString mode);
+    Q_INVOKABLE void refreshDevices();
+    Q_INVOKABLE void dismissError();
 
 signals:
     void processingEnabledChanged();
@@ -125,8 +143,10 @@ signals:
     void smoothingFactorChanged();
     void activeModeChanged();
     void configValidChanged();
-
     void driverInstalledChanged();
+    void lastErrorChanged();
+    void appStateChanged();
+    void dspLatencyMsChanged();
 
     // Emitted at ~20 Hz for the visualization canvas.
     // sources: list of maps with keys "azimuth", "elevation", "intensity", "color"
@@ -135,6 +155,7 @@ signals:
 private:
     void startRadarTimer();
     void onRadarTick();
+    void setLastError(const QString& msg);
 
     AppStateMachine           stateMachine_;
     std::unique_ptr<AppController> controller_;
@@ -151,6 +172,8 @@ private:
     QString pendingMode_;
 
     bool    trackingEnabled_{true};
+    QString lastError_;
+    QString appState_{"loading"};
 
     QTimer radarTimer_;
 };

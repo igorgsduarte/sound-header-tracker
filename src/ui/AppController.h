@@ -114,6 +114,14 @@ public:
     // Returns true when both an input and output device have been selected.
     [[nodiscard]] bool devicesConfigured() const noexcept;
 
+    // Last pipeline or validation error (empty if none).
+    [[nodiscard]] const std::string& lastError() const noexcept { return lastError_; }
+    void clearLastError() noexcept { lastError_.clear(); }
+
+    // Start / stop the head-tracker on the active pipeline without restarting audio.
+    void startTrackerOnPipeline();
+    void stopTrackerOnPipeline();
+
     // Access the device manager (needed by presenters that enumerate devices).
     [[nodiscard]] DeviceManager& deviceManager() noexcept { return deviceMgr_; }
     [[nodiscard]] const DeviceManager& deviceManager() const noexcept { return deviceMgr_; }
@@ -129,6 +137,7 @@ private:
     AppStateMachine&  sm_;
     AppConfig         config_;
     std::string       configPath_;
+    std::string       lastError_;
 
     PortAudioContext  portAudio_;
     DeviceManager     deviceMgr_;

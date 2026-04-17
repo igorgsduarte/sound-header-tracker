@@ -25,6 +25,14 @@ public:
     [[nodiscard]] virtual OperatingMode mode()      const noexcept = 0;
     [[nodiscard]] virtual PipelineStatus status()   const          = 0;
 
+    // ── Tracker control ──────────────────────────────────────────────────────
+    // Start/stop the head-tracker for this pipeline without restarting audio.
+    // Implementations that have no tracker may provide a no-op.
+    virtual void startTracker(const std::string& host, int port) {
+        (void)host; (void)port;
+    }
+    virtual void stopTracker() {}
+
     // ── Spatial radar visualization ──────────────────────────────────────────
     // Returns a lightweight snapshot of spatial data for UI visualization.
     // This method is lock-free and safe to call from the UI thread at ~10-30 Hz.

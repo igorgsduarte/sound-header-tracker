@@ -36,9 +36,18 @@ bool MusicModePipeline::prepare(const AppProfile& profile, DeviceManager& /*devM
     engine_.setHRTF(hrtf_);
 
     // Always create and attach the tracker so the audio callback receives head orientation
-    // when OpenTrack is running. When not running, orientation stays at (0,0,0) — head-locked.
+    // when OpenTrack is running.  Start it now (during prepare) so it is live independently
+    // of whether the audio stream opens successfully.
     tracker_ = std::make_unique<OpenTrackUDP>();
     engine_.setTracker(tracker_.get());
+
+    if (!tracker_->start(profile_.tracker.host,
+                         static_cast<uint16_t>(profile_.tracker.port))) {
+        std::fprintf(stderr,
+                     "[MusicPipeline] Tracker failed to bind on %s:%u — using head-locked mode\n",
+                     profile_.tracker.host.c_str(),
+                     static_cast<unsigned>(profile_.tracker.port));
+    }
 
     AudioConfig audioCfg;
     audioCfg.sampleRate     = profile.audio.sampleRate;
@@ -52,6 +61,7 @@ bool MusicModePipeline::prepare(const AppProfile& profile, DeviceManager& /*devM
 
     if (!engine_.open(audioCfg)) {
         std::fprintf(stderr, "[MusicPipeline] Failed to open audio stream\n");
+        tracker_->stop();
         return false;
     }
 
@@ -65,12 +75,13 @@ bool MusicModePipeline::start() {
         return false;
     }
 
-    // Always start the tracker — non-fatal if OpenTrack isn't running.
-    if (tracker_) {
+    // Tracker is already started in prepare(). Restart only if it was stopped via
+    // stopTracker() between prepare() and start().
+    if (tracker_ && !tracker_->isRunning()) {
         if (!tracker_->start(profile_.tracker.host,
                              static_cast<uint16_t>(profile_.tracker.port))) {
             std::fprintf(stderr,
-                         "[MusicPipeline] Failed to start tracker on %s:%u — using head-locked mode\n",
+                         "[MusicPipeline] Failed to (re)start tracker on %s:%u — using head-locked mode\n",
                          profile_.tracker.host.c_str(),
                          static_cast<unsigned>(profile_.tracker.port));
         }
@@ -110,10 +121,25 @@ bool MusicModePipeline::isBypassed() const noexcept {
 PipelineStatus MusicModePipeline::status() const {
     PipelineStatus s;
     s.running        = engine_.isRunning();
+    // trackerActive reflects whether the tracker socket is live.
     s.trackerActive  = tracker_ != nullptr && tracker_->isRunning();
     s.lastCallbackMs = engine_.lastCallbackMs();
     s.activePresetId = profile_.activePresetId;
     return s;
+}
+
+void MusicModePipeline::startTracker(const std::string& host, int port) {
+    if (tracker_ && !tracker_->isRunning()) {
+        if (!tracker_->start(host, static_cast<uint16_t>(port))) {
+            std::fprintf(stderr,
+                         "[MusicPipeline] startTracker: failed to bind on %s:%d\n",
+                         host.c_str(), port);
+        }
+    }
+}
+
+void MusicModePipeline::stopTracker() {
+    if (tracker_) tracker_->stop();
 }
 
 SpatialRadarViewModel MusicModePipeline::spatialSnapshot() const {

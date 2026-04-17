@@ -267,6 +267,7 @@ qt_add_qml_module(sht
         src/ui/qml/components/CustomSlider.qml
         src/ui/qml/components/SegmentedControl.qml
         src/ui/qml/components/VisualizationCanvas.qml
+        src/ui/qml/components/Theme.qml
     RESOURCES
         src/assets/active-icon.png
         src/assets/active-on-icon.png

@@ -24,6 +24,9 @@ public:
     [[nodiscard]] PipelineStatus status()   const          override;
     [[nodiscard]] SpatialRadarViewModel spatialSnapshot() const override;
 
+    void startTracker(const std::string& host, int port) override;
+    void stopTracker() override;
+
 private:
     AppProfile      profile_;
     HRTFLoader      hrtf_;

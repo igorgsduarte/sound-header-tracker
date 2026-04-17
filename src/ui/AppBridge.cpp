@@ -1,5 +1,7 @@
 #include "ui/AppBridge.h"
 
+#include "app/VirtualDeviceValidator.h"
+
 #include <QString>
 #include <QVariantMap>
 
@@ -26,7 +28,14 @@ AppBridge::AppBridge(AppConfig config, std::string configPath, QObject* parent)
     pendingInputDevice_  = controller_->config().engine.inputDevice;
     pendingOutputDevice_ = controller_->config().engine.outputDevice;
     controller_->loadStartupProfile();
-    controller_->startPipeline();
+
+    if (!controller_->startPipeline()) {
+        setLastError(QString::fromStdString(controller_->lastError()));
+        appState_ = QStringLiteral("error");
+    } else {
+        appState_ = QStringLiteral("ready");
+    }
+
     startRadarTimer();
 }
 
@@ -118,21 +127,60 @@ QString AppBridge::driverStatus() const {
     return QString::fromStdString(controller_->driverManager().statusDescription());
 }
 
+QString AppBridge::lastError() const {
+    return lastError_;
+}
+
+QString AppBridge::virtualDeviceStatus() const {
+    VirtualDeviceValidator vdv;
+    const AudioDeviceInfo* vd = vdv.findVirtualDevice(controller_->deviceManager());
+    if (!vd) return QStringLiteral("missing");
+    if (vd->maxInputChannels < VirtualDeviceValidator::kRequiredChannels)
+        return QStringLiteral("insufficient-channels");
+    if (!VirtualDeviceValidator::isVirtualByName(vd->name))
+        return QStringLiteral("unnamed");
+    return QStringLiteral("ok");
+}
+
+QString AppBridge::appState() const {
+    return appState_;
+}
+
+double AppBridge::dspLatencyMs() const {
+    return controller_->pipelineStatus().lastCallbackMs;
+}
+
 // ── Invokable methods ─────────────────────────────────────────────────────────
 
 void AppBridge::toggleProcessing() {
     if (controller_->isProcessingEnabled()) {
         controller_->disableProcessing();
+        setLastError(QString{});
     } else {
-        controller_->enableProcessing();
+        if (!controller_->enableProcessing()) {
+            setLastError(QString::fromStdString(controller_->lastError()));
+            appState_ = QStringLiteral("error");
+            emit appStateChanged();
+        } else {
+            setLastError(QString{});
+            appState_ = QStringLiteral("ready");
+            emit appStateChanged();
+        }
     }
     emit processingEnabledChanged();
     emit pipelineRunningChanged();
+    emit canEnableProcessingChanged();
 }
 
 void AppBridge::toggleTracking() {
     trackingEnabled_ = !trackingEnabled_;
+    if (trackingEnabled_) {
+        controller_->startTrackerOnPipeline();
+    } else {
+        controller_->stopTrackerOnPipeline();
+    }
     emit trackingEnabledChanged();
+    emit trackerReceivingDataChanged();
 }
 
 void AppBridge::saveConfig() {
@@ -198,7 +246,6 @@ void AppBridge::setHrtfPath(QString path) {
 
 void AppBridge::setSmoothingFactor(double v) {
     pendingSmoothingFactor_ = v;
-    // Do not emit here — emitted in saveConfig() consistent with other setters.
 }
 
 void AppBridge::setMode(QString mode) {
@@ -215,6 +262,27 @@ void AppBridge::setMode(QString mode) {
     emit activeModeChanged();
 }
 
+void AppBridge::refreshDevices() {
+    controller_->deviceManager().refresh();
+    // Re-sync pending device indices after the refresh.
+    pendingInputDevice_  = controller_->config().engine.inputDevice;
+    pendingOutputDevice_ = controller_->config().engine.outputDevice;
+    emit availableDevicesChanged();
+    emit inputDeviceIndexChanged();
+    emit outputDeviceIndexChanged();
+    emit canEnableProcessingChanged();
+    emit configValidChanged();
+}
+
+void AppBridge::dismissError() {
+    controller_->clearLastError();
+    setLastError(QString{});
+    if (appState_ == QStringLiteral("error")) {
+        appState_ = QStringLiteral("ready");
+        emit appStateChanged();
+    }
+}
+
 // ── Radar timer ───────────────────────────────────────────────────────────────
 
 void AppBridge::startRadarTimer() {
@@ -223,6 +291,11 @@ void AppBridge::startRadarTimer() {
 }
 
 void AppBridge::onRadarTick() {
+    // Emit live status updates so QML stays in sync without explicit signals.
+    emit trackerReceivingDataChanged();
+    emit pipelineRunningChanged();
+    emit dspLatencyMsChanged();
+
     if (!controller_->isSpatialRadarEnabled()) {
         return;
     }
@@ -245,6 +318,13 @@ void AppBridge::onRadarTick() {
         snapshot.headOrientation.yaw,
         snapshot.headOrientation.pitch
     );
+}
+
+void AppBridge::setLastError(const QString& msg) {
+    if (lastError_ != msg) {
+        lastError_ = msg;
+        emit lastErrorChanged();
+    }
 }
 
 } // namespace sht
