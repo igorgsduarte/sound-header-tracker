@@ -13,13 +13,17 @@ Canvas {
     property real  headYaw:      0.0
     property real  headPitch:    0.0
 
+    // In production: appBridge context property from C++.
+    // In design mode: set by MainWindow which receives it from DesignMain.qml.
+    property var bridge: appBridge
+
     // Connect to the bridge signal when the component is ready
     Component.onCompleted: {
-        appBridge.radarUpdated.connect(onRadarUpdate)
+        if (bridge) bridge.radarUpdated.connect(onRadarUpdate)
     }
 
     Component.onDestruction: {
-        appBridge.radarUpdated.disconnect(onRadarUpdate)
+        if (bridge) bridge.radarUpdated.disconnect(onRadarUpdate)
     }
 
     function onRadarUpdate(sources, yaw, pitch) {
@@ -54,6 +58,53 @@ Canvas {
         ctx.strokeStyle = "#1E1E1E"
         ctx.beginPath(); ctx.moveTo(cx, cy - r); ctx.lineTo(cx, cy + r); ctx.stroke()
         ctx.beginPath(); ctx.moveTo(cx - r, cy); ctx.lineTo(cx + r, cy); ctx.stroke()
+
+        // ── 7.1 Speaker icons ─────────────────────────────────────────────────
+        // Positions: azimuth in degrees (0=front/top, positive=right)
+        const speakers = [
+            { az:   0, label: "C"  },
+            { az: -30, label: "FL" },
+            { az:  30, label: "FR" },
+            { az: -90, label: "SL" },
+            { az:  90, label: "SR" },
+            { az: -150, label: "RL" },
+            { az:  150, label: "RR" },
+        ]
+        const spDist = r * 0.86
+        const spSize = Math.max(10, r * 0.115)
+
+        function drawSpeaker(sx, sy, sz) {
+            // Cabinet outer ring
+            ctx.beginPath()
+            ctx.arc(sx, sy, sz, 0, 2 * Math.PI)
+            ctx.fillStyle = "#141414"
+            ctx.fill()
+            ctx.strokeStyle = "#3A3A3C"
+            ctx.lineWidth = 1
+            ctx.stroke()
+
+            // Speaker cone rings
+            for (let ring = 1; ring <= 3; ring++) {
+                ctx.beginPath()
+                ctx.arc(sx, sy, sz * (0.75 - ring * 0.18), 0, 2 * Math.PI)
+                ctx.strokeStyle = "#2C2C2E"
+                ctx.lineWidth = 0.8
+                ctx.stroke()
+            }
+
+            // Dust cap centre
+            ctx.beginPath()
+            ctx.arc(sx, sy, sz * 0.18, 0, 2 * Math.PI)
+            ctx.fillStyle = "#2C2C2E"
+            ctx.fill()
+        }
+
+        for (let sp of speakers) {
+            const azRad = sp.az * Math.PI / 180
+            const sx = cx + spDist * Math.sin(azRad)
+            const sy = cy - spDist * Math.cos(azRad)
+            drawSpeaker(sx, sy, spSize)
+        }
 
         // Head icon (filled ellipse at centre, drawn via scale trick)
         ctx.fillStyle = "#7B1FA2"

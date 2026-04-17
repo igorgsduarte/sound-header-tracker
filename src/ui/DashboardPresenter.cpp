@@ -37,6 +37,15 @@ void DashboardPresenter::refresh() {
     vm_.processingEnabled   = services_.isProcessingEnabled();
     vm_.canEnableProcessing = vm_.devices.inputValid && vm_.devices.outputValid;
 
+    // Populate driver installation status when a DriverManager is available.
+    if (driverMgr_) {
+        vm_.driverInstalled  = driverMgr_->isInstalled();
+        vm_.driverStatusNote = driverMgr_->statusDescription();
+    } else {
+        vm_.driverInstalled  = false;
+        vm_.driverStatusNote = "Driver status unavailable.";
+    }
+
     // Include spatial radar snapshot if enabled.
     vm_.spatialRadar = services_.spatialRadarSnapshot();
 

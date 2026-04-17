@@ -4,45 +4,59 @@ import QtQuick.Layouts 1.15
 import Qt.labs.platform 1.1 as Platform
 import "components"
 
-// Settings / configuration panel — modal popup over MainWindow.
-Popup {
+// Settings / configuration panel — slides up over MainWindow.
+// Not a Popup: it is a full-size Item that animates in from the bottom.
+Item {
     id: root
 
-    width:          360
-    height:         500
-    modal:          true
-    focus:          true
-    closePolicy:    Popup.CloseOnEscape
+    // Starts hidden below the parent; slides up to y:0 when opened.
+    y: parent ? parent.height : height
+    visible: y < (parent ? parent.height : height)
 
-    // Centre relative to parent window
-    x: Math.round((parent.width  - width)  / 2)
-    y: Math.round((parent.height - height) / 2)
+    Behavior on y {
+        NumberAnimation { duration: 280; easing.type: Easing.OutCubic }
+    }
 
-    background: Rectangle {
+    // In production: appBridge context property from C++.
+    // In design mode: set by MainWindow which receives it from DesignMain.qml.
+    property var bridge: appBridge
+
+    function open()  { root.y = 0 }
+    function close() { root.y = parent ? parent.height : height }
+
+    // ── Background ─────────────────────────────────────────────────────────
+    Rectangle {
+        anchors.fill: parent
         color:        "#111111"
         radius:       15
         border.color: "#2C2C2E"
         border.width: 1
     }
 
-    // ── Header ─────────────────────────────────────────────────────────────
+    // ── Content ─────────────────────────────────────────────────────────────
     ColumnLayout {
         anchors.fill:    parent
         anchors.margins: 16
         spacing:         12
 
+        // ── Header ──────────────────────────────────────────────────────────
         RowLayout {
             Layout.fillWidth: true
             spacing: 8
 
+            // Back / save button
             IconButton {
                 implicitWidth:  36
                 implicitHeight: 36
-                isActive:       appBridge.processingEnabled
-                activeColor:    "#7B1FA2"
-                inactiveColor:  "#1C1C1E"
-                iconText:       "⏻"
-                onClicked:      appBridge.toggleProcessing()
+                iconText:       "←"
+                onClicked: {
+                    bridge.saveConfig()
+                    root.close()
+                }
+
+                ToolTip.visible: hovered
+                ToolTip.text:    "Save and go back"
+                ToolTip.delay:   400
             }
 
             Text {
@@ -60,6 +74,10 @@ Popup {
                 implicitHeight: 36
                 iconText:       "×"
                 onClicked:      root.close()
+
+                ToolTip.visible: hovered
+                ToolTip.text:    "Close without saving"
+                ToolTip.delay:   400
             }
         }
 
@@ -81,15 +99,26 @@ Popup {
                     width:   parent.width
                     spacing: 14
 
+                    // Input device (virtual cable capture)
+                    Text { text: "Input device (virtual cable / game audio capture)"; color: "#8E8E93"; font.pixelSize: 12 }
+                    CustomComboBox {
+                        id: inputDeviceCombo
+                        Layout.fillWidth: true
+                        model: bridge.availableDevices
+                        currentIndex: bridge.inputDeviceIndex >= 0
+                                      ? bridge.inputDeviceIndex : 0
+                        onCurrentIndexChanged: bridge.setInputDevice(currentIndex)
+                    }
+
                     // Output device
-                    Text { text: "Output device"; color: "#8E8E93"; font.pixelSize: 12 }
+                    Text { text: "Output device (headphones)"; color: "#8E8E93"; font.pixelSize: 12 }
                     CustomComboBox {
                         id: deviceCombo
                         Layout.fillWidth: true
-                        model: appBridge.availableDevices
-                        currentIndex: appBridge.outputDeviceIndex >= 0
-                                      ? appBridge.outputDeviceIndex : 0
-                        onCurrentIndexChanged: appBridge.setOutputDevice(currentIndex)
+                        model: bridge.availableDevices
+                        currentIndex: bridge.outputDeviceIndex >= 0
+                                      ? bridge.outputDeviceIndex : 0
+                        onCurrentIndexChanged: bridge.setOutputDevice(currentIndex)
                     }
 
                     // Sample rate + Buffer size
@@ -105,11 +134,11 @@ Popup {
                                 Layout.fillWidth: true
                                 model: ["44100", "48000", "88200", "96000"]
                                 currentIndex: {
-                                    const v = String(Math.round(appBridge.sampleRate))
+                                    const v = String(Math.round(bridge.sampleRate))
                                     const idx = model.indexOf(v)
                                     return idx >= 0 ? idx : 1
                                 }
-                                onCurrentIndexChanged: appBridge.setSampleRate(
+                                onCurrentIndexChanged: bridge.setSampleRate(
                                     parseFloat(model[currentIndex]))
                             }
                         }
@@ -122,11 +151,11 @@ Popup {
                                 Layout.fillWidth: true
                                 model: ["64", "128", "256", "512", "1024"]
                                 currentIndex: {
-                                    const v = String(appBridge.bufferSize)
+                                    const v = String(bridge.bufferSize)
                                     const idx = model.indexOf(v)
                                     return idx >= 0 ? idx : 0
                                 }
-                                onCurrentIndexChanged: appBridge.setBufferSize(
+                                onCurrentIndexChanged: bridge.setBufferSize(
                                     parseInt(model[currentIndex]))
                             }
                         }
@@ -143,9 +172,9 @@ Popup {
                             CustomTextField {
                                 id: hostField
                                 Layout.fillWidth: true
-                                text: appBridge.trackerHost
+                                text: bridge.trackerHost
                                 placeholderText: "127.0.0.1"
-                                onEditingFinished: appBridge.setTrackerHost(text)
+                                onEditingFinished: bridge.setTrackerHost(text)
                             }
                         }
 
@@ -155,16 +184,31 @@ Popup {
                             CustomTextField {
                                 id: portField
                                 width: 80
-                                text: String(appBridge.trackerPort)
+                                text: String(bridge.trackerPort)
                                 placeholderText: "4242"
                                 inputMethodHints: Qt.ImhDigitsOnly
-                                onEditingFinished: appBridge.setTrackerPort(parseInt(text) || 4242)
+                                onEditingFinished: bridge.setTrackerPort(parseInt(text) || 4242)
                             }
                         }
                     }
 
                     // HRTF file
-                    Text { text: "HRTF file"; color: "#8E8E93"; font.pixelSize: 12 }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 0
+
+                        Text { text: "HRTF file"; color: "#8E8E93"; font.pixelSize: 12 }
+
+                        Item { Layout.fillWidth: true }
+
+                        // Fallback indicator
+                        Text {
+                            visible: bridge.hrtfUsingFallback
+                            text:    "Using synthetic fallback"
+                            color:   "#FFC107"
+                            font.pixelSize: 10
+                        }
+                    }
                     RowLayout {
                         Layout.fillWidth: true
                         spacing: 8
@@ -172,9 +216,9 @@ Popup {
                         CustomTextField {
                             id: hrtfField
                             Layout.fillWidth: true
-                            text: appBridge.hrtfPath
-                            placeholderText: "Path to .sofa file…"
-                            onEditingFinished: appBridge.setHrtfPath(text)
+                            text: bridge.hrtfPath
+                            placeholderText: "Path to .sofa file… (optional)"
+                            onEditingFinished: bridge.setHrtfPath(text)
                         }
 
                         Button {
@@ -198,13 +242,24 @@ Popup {
                         }
                     }
 
+                    // Synthetic HRTF note
+                    Text {
+                        visible:        bridge.hrtfUsingFallback
+                        Layout.fillWidth: true
+                        wrapMode:       Text.WordWrap
+                        text:           "No HRTF file selected. A built-in synthetic HRTF will be used. " +
+                                        "For best results, download a SOFA file from sofacoustics.org."
+                        color:          "#8E8E93"
+                        font.pixelSize: 11
+                    }
+
                     // Smoothing factor
                     Text { text: "Smoothing factor"; color: "#8E8E93"; font.pixelSize: 12 }
                     CustomSlider {
                         id: smoothSlider
                         Layout.fillWidth: true
-                        value: appBridge.smoothingFactor
-                        onMoved: appBridge.setSmoothingFactor(value)
+                        value: bridge.smoothingFactor
+                        onMoved: bridge.setSmoothingFactor(value)
                     }
                 }
             }
@@ -235,7 +290,7 @@ Popup {
             }
 
             onClicked: {
-                appBridge.saveConfig()
+                bridge.saveConfig()
                 root.close()
             }
         }
@@ -249,7 +304,8 @@ Popup {
         onAccepted: {
             const path = file.toString().replace("file://", "")
             hrtfField.text = path
-            appBridge.setHrtfPath(path)
+            bridge.setHrtfPath(path)
         }
     }
 }
+

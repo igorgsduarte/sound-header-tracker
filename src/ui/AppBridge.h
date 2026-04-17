@@ -29,6 +29,7 @@ class AppBridge : public QObject {
 
     // Device / audio config
     Q_PROPERTY(int outputDeviceIndex READ outputDeviceIndex NOTIFY outputDeviceIndexChanged)
+    Q_PROPERTY(int inputDeviceIndex  READ inputDeviceIndex  NOTIFY inputDeviceIndexChanged)
     Q_PROPERTY(QStringList availableDevices READ availableDevices NOTIFY availableDevicesChanged)
     Q_PROPERTY(double sampleRate READ sampleRate NOTIFY sampleRateChanged)
     Q_PROPERTY(int bufferSize READ bufferSize NOTIFY bufferSizeChanged)
@@ -49,6 +50,25 @@ class AppBridge : public QObject {
     // True when an output device has been selected
     Q_PROPERTY(bool configValid READ configValid NOTIFY configValidChanged)
 
+    // True when both input and output devices are configured (processing can be enabled)
+    Q_PROPERTY(bool canEnableProcessing READ canEnableProcessing NOTIFY canEnableProcessingChanged)
+
+    // True when the tracker is currently receiving data from OpenTrack
+    Q_PROPERTY(bool trackerReceivingData READ trackerReceivingData NOTIFY trackerReceivingDataChanged)
+
+    // Tracking bypass toggle (UI-level; does not restart the pipeline)
+    Q_PROPERTY(bool trackingEnabled READ trackingEnabled NOTIFY trackingEnabledChanged)
+
+    // True when the audio pipeline is actively running
+    Q_PROPERTY(bool pipelineRunning READ pipelineRunning NOTIFY pipelineRunningChanged)
+
+    // True when no HRTF file is set and the engine will use its synthetic fallback
+    Q_PROPERTY(bool hrtfUsingFallback READ hrtfUsingFallback NOTIFY hrtfPathChanged)
+
+    // SHT Virtual Audio driver status
+    Q_PROPERTY(bool driverInstalled READ driverInstalled NOTIFY driverInstalledChanged)
+    Q_PROPERTY(QString driverStatus READ driverStatus    NOTIFY driverInstalledChanged)
+
 public:
     explicit AppBridge(AppConfig config, std::string configPath, QObject* parent = nullptr);
     ~AppBridge() override;
@@ -56,6 +76,7 @@ public:
     // ── Property getters ─────────────────────────────────────────────────────
     [[nodiscard]] bool        processingEnabled() const;
     [[nodiscard]] int         outputDeviceIndex() const;
+    [[nodiscard]] int         inputDeviceIndex()  const;
     [[nodiscard]] QStringList availableDevices()  const;
     [[nodiscard]] double      sampleRate()        const;
     [[nodiscard]] int         bufferSize()        const;
@@ -64,12 +85,21 @@ public:
     [[nodiscard]] QString     hrtfPath()          const;
     [[nodiscard]] double      smoothingFactor()   const;
     [[nodiscard]] QString     activeMode()        const;
-    [[nodiscard]] bool        configValid()       const;
+    [[nodiscard]] bool        configValid()          const;
+    [[nodiscard]] bool        canEnableProcessing()  const;
+    [[nodiscard]] bool        trackingEnabled()      const;
+    [[nodiscard]] bool        trackerReceivingData() const;
+    [[nodiscard]] bool        pipelineRunning()      const;
+    [[nodiscard]] bool        hrtfUsingFallback()    const;
+    [[nodiscard]] bool        driverInstalled()      const;
+    [[nodiscard]] QString     driverStatus()         const;
 
     // ── Invokable methods ─────────────────────────────────────────────────────
     Q_INVOKABLE void toggleProcessing();
+    Q_INVOKABLE void toggleTracking();
     Q_INVOKABLE void saveConfig();
     Q_INVOKABLE void setOutputDevice(int index);
+    Q_INVOKABLE void setInputDevice(int index);
     Q_INVOKABLE void setSampleRate(double rate);
     Q_INVOKABLE void setBufferSize(int size);
     Q_INVOKABLE void setTrackerHost(QString host);
@@ -80,7 +110,12 @@ public:
 
 signals:
     void processingEnabledChanged();
+    void canEnableProcessingChanged();
+    void trackingEnabledChanged();
+    void trackerReceivingDataChanged();
+    void pipelineRunningChanged();
     void outputDeviceIndexChanged();
+    void inputDeviceIndexChanged();
     void availableDevicesChanged();
     void sampleRateChanged();
     void bufferSizeChanged();
@@ -90,6 +125,8 @@ signals:
     void smoothingFactorChanged();
     void activeModeChanged();
     void configValidChanged();
+
+    void driverInstalledChanged();
 
     // Emitted at ~20 Hz for the visualization canvas.
     // sources: list of maps with keys "azimuth", "elevation", "intensity", "color"
@@ -104,6 +141,7 @@ private:
 
     // Pending edits (applied on saveConfig())
     int     pendingOutputDevice_;
+    int     pendingInputDevice_;
     double  pendingSampleRate_;
     int     pendingBufferSize_;
     QString pendingTrackerHost_;
@@ -111,6 +149,8 @@ private:
     QString pendingHrtfPath_;
     double  pendingSmoothingFactor_;
     QString pendingMode_;
+
+    bool    trackingEnabled_{true};
 
     QTimer radarTimer_;
 };

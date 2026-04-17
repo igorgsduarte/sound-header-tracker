@@ -14,15 +14,37 @@ ApplicationWindow {
     color:          "transparent"
     title:          "Sound Header Tracker"
 
-    // Config window is opened as an overlay when gear is clicked or on first run.
+    // Properly quit the process when the window is closed.
+    onClosing: Qt.quit()
+
+    // In production: appBridge is a C++ context property injected by QtQmlAppShell.
+    // In design mode: DesignMain.qml sets this property to a MockAppBridge instance.
+    property var bridge: appBridge
+
+    // Config panel (slide-up overlay, replaces Popup).
+    // Do NOT use anchors.fill — ConfigWindow controls its own y for the slide animation.
     ConfigWindow {
         id: configWindow
+        bridge: root.bridge
+        parent: container
+        width:  container.width
+        height: container.height
     }
 
-    // Open config panel on startup if no device is configured.
+    // Setup wizard (full-screen overlay, shown on first run or via button).
+    // Do NOT use anchors.fill — SetupWizard controls its own y for the slide animation.
+    SetupWizard {
+        id: setupWizard
+        bridge: root.bridge
+        parent: container
+        width:  container.width
+        height: container.height
+    }
+
+    // Open setup wizard on startup if no device is configured.
     Component.onCompleted: {
-        if (!appBridge.configValid) {
-            configWindow.open()
+        if (!bridge.configValid) {
+            setupWizard.open()
         }
     }
 
@@ -48,20 +70,26 @@ ApplicationWindow {
             height: 48
             spacing: 8
 
-            // Power / toggle button
+            // Power / toggle button — enables/disables audio processing
             IconButton {
                 id: powerBtn
                 implicitWidth:  36
                 implicitHeight: 36
-                isActive:       appBridge.processingEnabled
+                isActive:       bridge.processingEnabled
                 activeColor:    "#7B1FA2"
                 inactiveColor:  "#1C1C1E"
                 iconText:       "⏻"
-                onClicked:      appBridge.toggleProcessing()
+                enabled:        bridge.canEnableProcessing || bridge.processingEnabled
+                opacity:        enabled ? 1.0 : 0.4
+                onClicked:      bridge.toggleProcessing()
 
                 ToolTip.visible:  hovered
-                ToolTip.text:     appBridge.processingEnabled ? "Disable processing" : "Enable processing"
-                ToolTip.delay:    600
+                ToolTip.text:     bridge.processingEnabled
+                                      ? "Stop audio processing"
+                                      : (bridge.canEnableProcessing
+                                             ? "Start audio processing"
+                                             : "Configure devices first (open Settings)")
+                ToolTip.delay:    400
             }
 
             // Title
@@ -80,7 +108,7 @@ ApplicationWindow {
                 implicitWidth:  36
                 implicitHeight: 36
                 iconText:       "×"
-                onClicked:      Qt.quit()
+                onClicked:      root.close()
 
                 ToolTip.visible: hovered
                 ToolTip.text:    "Close"
@@ -112,17 +140,18 @@ ApplicationWindow {
                 top:        header.bottom
                 left:       parent.left
                 right:      parent.right
-                bottom:     footer.top
+                bottom:     statusRow.top
                 topMargin:  4
                 leftMargin: 12
                 rightMargin: 12
-                bottomMargin: 8
+                bottomMargin: 4
             }
             color:  "#000000"
             radius: 12
 
             VisualizationCanvas {
                 anchors.fill: parent
+                bridge: root.bridge
             }
 
             // Settings gear button — top-right of canvas
@@ -142,6 +171,103 @@ ApplicationWindow {
                 ToolTip.text:    "Settings"
                 ToolTip.delay:   600
             }
+
+            // Setup guide button — top-left of canvas
+            IconButton {
+                anchors {
+                    top:   parent.top
+                    left:  parent.left
+                    margins: 8
+                }
+                implicitWidth:  32
+                implicitHeight: 32
+                iconText:       "?"
+                onClicked:      setupWizard.open()
+
+                ToolTip.visible: hovered
+                ToolTip.text:    "Setup Guide"
+                ToolTip.delay:   600
+            }
+
+            // Tracking status indicator — bottom-left of canvas
+            Row {
+                anchors {
+                    bottom:       parent.bottom
+                    left:         parent.left
+                    margins:      8
+                    bottomMargin: 6
+                }
+                spacing: 4
+
+                // Tracking toggle button
+                IconButton {
+                    id: trackingBtn
+                    implicitWidth:  26
+                    implicitHeight: 26
+                    isActive:       bridge.trackingEnabled
+                    activeColor:    "#1C4A1C"
+                    inactiveColor:  "#1C1C1E"
+                    iconText:       "⊕"
+                    onClicked:      bridge.toggleTracking()
+
+                    ToolTip.visible: hovered
+                    ToolTip.text:    bridge.trackingEnabled ? "Disable head tracking" : "Enable head tracking"
+                    ToolTip.delay:   400
+                }
+
+                // Tracker connection dot
+                Rectangle {
+                    width:  8
+                    height: 8
+                    radius: 4
+                    anchors.verticalCenter: parent.verticalCenter
+                    color: bridge.trackerReceivingData
+                               ? "#4CAF50"
+                               : (bridge.pipelineRunning ? "#FFC107" : "#555555")
+
+                    ToolTip.visible: hoverHandler.hovered
+                    ToolTip.text:    bridge.trackerReceivingData
+                                         ? "Head tracking active (OpenTrack connected)"
+                                         : (bridge.pipelineRunning
+                                                ? "Waiting for OpenTrack data on port " + bridge.trackerPort
+                                                : "Start audio processing first")
+                    ToolTip.delay:   400
+
+                    HoverHandler { id: hoverHandler }
+                }
+            }
+
+            // Pipeline running indicator — bottom-right
+            Rectangle {
+                anchors {
+                    bottom:       parent.bottom
+                    right:        parent.right
+                    margins:      8
+                    bottomMargin: 6
+                }
+                width:  8
+                height: 8
+                radius: 4
+                color: bridge.pipelineRunning ? "#4CAF50" : "#555555"
+
+                ToolTip.visible: pipelineHover.hovered
+                ToolTip.text:    bridge.pipelineRunning ? "Audio pipeline running" : "Audio pipeline stopped"
+                ToolTip.delay:   400
+
+                HoverHandler { id: pipelineHover }
+            }
+        }
+
+        // ── Status row (tracking / pipeline info) ─────────────────────────────
+        Item {
+            id: statusRow
+            anchors {
+                bottom: footer.top
+                left:   parent.left
+                right:  parent.right
+                bottomMargin: 2
+            }
+            height: 0   // collapsed — status is shown inside the canvas
         }
 
         // ── Footer — mode toggle ──────────────────────────────────────────────
@@ -153,10 +279,10 @@ ApplicationWindow {
                 bottomMargin: 14
             }
             options:       ["Music", "Game"]
-            selectedIndex: appBridge.activeMode === "game" ? 1 : 0
+            selectedIndex: bridge.activeMode === "game" ? 1 : 0
 
             onSegmentSelected: function(idx) {
-                appBridge.setMode(idx === 0 ? "music" : "game")
+                bridge.setMode(idx === 0 ? "music" : "game")
             }
         }
     }

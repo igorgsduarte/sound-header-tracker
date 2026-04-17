@@ -31,7 +31,7 @@
         "id": "default-music",
         "mode": "music",
         "name": "Default Music",
-        "tracking_enabled": false
+        "tracking_enabled": true
       },
       {
         "id": "default-games",

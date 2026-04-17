@@ -62,6 +62,14 @@ public:
     [[nodiscard]] int inputIndex()  const noexcept { return inputIndex_;  }
     [[nodiscard]] int outputIndex() const noexcept { return outputIndex_; }
 
+    // Find the first device whose name contains the given pattern (case-insensitive).
+    // Returns the device index, or -1 if not found.
+    // When requireOutput is true only devices with maxOutputChannels > 0 are considered;
+    // when requireInput is true only devices with maxInputChannels > 0 are considered.
+    [[nodiscard]] int findByName(const std::string& pattern,
+                                 bool requireInput  = false,
+                                 bool requireOutput = false) const noexcept;
+
     // Validate that the selected input/output pair can open the requested stream.
     [[nodiscard]] DeviceValidationReport validateSelection(const AudioStreamRequest& request) const;
 

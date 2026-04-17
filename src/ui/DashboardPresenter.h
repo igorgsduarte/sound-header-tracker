@@ -1,6 +1,7 @@
 #pragma once
 
 #include "app/AppServices.h"
+#include "app/DriverManager.h"
 #include "app/OperatingMode.h"
 #include "app/PresetCatalog.h"
 #include "app/ProfileModel.h"
@@ -64,6 +65,11 @@ struct DashboardViewModel {
     bool                    processingEnabled    = false;
     bool                    canEnableProcessing  = false;
 
+    // SHT Virtual Audio driver installation status.
+    // When false in Games mode, the UI should prompt the user to reinstall SHT.
+    bool                    driverInstalled      = false;
+    std::string             driverStatusNote;
+
     // ── Spatial radar visualization ──────────────────────────────────────────
     // Contains head orientation, sound source positions, and enable state.
     // Update this at ~10-30 Hz via DashboardPresenter::refreshSpatialRadar().
@@ -122,10 +128,15 @@ public:
     // Does nothing when the radar is disabled.
     void refreshSpatialRadar();
 
+    // Inject the driver manager so the dashboard can show installation status.
+    // Optional — call before the first refresh().
+    void setDriverManager(const DriverManager* dm) noexcept { driverMgr_ = dm; }
+
 private:
-    AppStateMachine&     sm_;
-    IAppServices&        services_;
-    const DeviceManager& deviceMgr_;
+    AppStateMachine&      sm_;
+    IAppServices&         services_;
+    const DeviceManager&  deviceMgr_;
+    const DriverManager*  driverMgr_ = nullptr;
     DashboardViewModel   vm_;
     ViewModelChanged     onChange_;
 

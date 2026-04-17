@@ -3,6 +3,7 @@
 #include "app/AppServices.h"
 #include "app/Config.h"
 #include "app/DependencyValidator.h"
+#include "app/DriverManager.h"
 #include "app/OperatingMode.h"
 #include "app/PresetCatalog.h"
 #include "app/ProfileModel.h"
@@ -110,17 +111,28 @@ public:
     [[nodiscard]] bool persistConfig() const;
     [[nodiscard]] const AppConfig& config() const noexcept { return config_; }
 
+    // Returns true when both an input and output device have been selected.
+    [[nodiscard]] bool devicesConfigured() const noexcept;
+
     // Access the device manager (needed by presenters that enumerate devices).
     [[nodiscard]] DeviceManager& deviceManager() noexcept { return deviceMgr_; }
     [[nodiscard]] const DeviceManager& deviceManager() const noexcept { return deviceMgr_; }
 
+    // Access the driver manager (query SHTVirtualAudio.sys install state).
+    [[nodiscard]] const DriverManager& driverManager() const noexcept { return driverMgr_; }
+
 private:
+    // If inputDevice or outputDevice is unconfigured (-1), search for the SHT
+    // virtual audio devices by name and select them automatically.
+    // Returns true if any device was auto-selected (config updated).
+    bool autoSelectVirtualDevices();
     AppStateMachine&  sm_;
     AppConfig         config_;
     std::string       configPath_;
 
     PortAudioContext  portAudio_;
     DeviceManager     deviceMgr_;
+    DriverManager     driverMgr_;
     DependencyValidator validator_;
     ProfileStore      profileStore_;
 
@@ -136,10 +148,6 @@ private:
 
     // Install a minimal in-memory safe profile so the app can partially run.
     void installSafeProfile();
-
-    // True when both an input and an output device have been selected and are
-    // compatible with the current mode requirements.
-    [[nodiscard]] bool devicesConfigured() const noexcept;
 };
 
 } // namespace sht

@@ -46,6 +46,27 @@ bool DeviceManager::refresh() {
     return true;
 }
 
+int DeviceManager::findByName(const std::string& pattern,
+                              bool requireInput,
+                              bool requireOutput) const noexcept {
+    // Lower-case the pattern once.
+    std::string patLower = pattern;
+    for (char& c : patLower) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+
+    for (const auto& d : devices_) {
+        if (requireInput  && d.maxInputChannels  <= 0) continue;
+        if (requireOutput && d.maxOutputChannels <= 0) continue;
+
+        std::string nameLower = d.name;
+        for (char& c : nameLower) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+
+        if (nameLower.find(patLower) != std::string::npos)
+            return d.index;
+    }
+    return -1;
+}
+
+
 void DeviceManager::printDevices() const {
     std::printf("%-4s %-6s %-6s  %s\n", "Idx", "In", "Out", "Name");
     std::printf("─────────────────────────────────────────────────\n");

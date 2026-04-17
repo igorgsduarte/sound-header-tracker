@@ -40,13 +40,15 @@ static WizardStepViewModel makeAudioDeviceStep(OperatingMode mode) {
     if (mode == OperatingMode::Games) {
         s.title = "Audio Routing Setup";
         s.description =
-            "SHT captures the simulator's 7.1 surround output through a virtual audio "
-            "cable. Route your simulator's audio output to the virtual device, then "
+            "SHT captures the simulator's 7.1 surround output through the bundled "
+            "SHT Virtual Audio driver (or any compatible virtual audio cable). "
+            "Route your simulator's audio output to 'SHT Virtual Input', then "
             "select it below as the Virtual Audio Source.";
         s.instructions = {
-            "Install a virtual audio cable (e.g. VB-Audio Virtual Cable) if you haven't already.",
-            "In your simulator, set the audio output to the virtual cable device.",
-            "Select that virtual cable as the Virtual Audio Source below.",
+            "The SHT Virtual Audio driver should be installed automatically — "
+            "look for 'SHT Virtual Input' in the device list below.",
+            "In your simulator, set the audio output to 'SHT Virtual Input'.",
+            "Select 'SHT Virtual Input' as the Virtual Audio Source below.",
             "Select your headphones or speakers as the output.",
         };
     } else {
@@ -71,14 +73,21 @@ static WizardStepViewModel makeVirtualDeviceStep() {
     s.step  = WizardStep::VirtualDevice;
     s.title = "Virtual Audio Device";
     s.description =
-        "Games mode requires a virtual audio cable so the game's surround output "
-        "is captured by SHT before reaching your headphones.";
+        "Games mode captures the game's 7.1 surround output through a virtual audio "
+        "device, then renders it as binaural stereo on your headphones.  "
+        "The SHT Virtual Audio driver is the recommended option — it is installed "
+        "automatically by the SHT installer with no extra steps.";
     s.instructions = {
-        "Install a virtual audio cable driver (e.g. VB-Audio Virtual Cable).",
-        "Set your game's audio output to the virtual cable device.",
-        "Select that same virtual device as the Input Device in the previous step.",
+        "Preferred: the SHT Virtual Audio driver is bundled with SHT.  "
+        "If it is not detected, re-run the SHT installer as Administrator.",
+        "Alternative: install VB-Audio Virtual Cable or BlackHole 16ch, "
+        "then set the game's audio output to that device.",
+        "In your game, set the audio output device to 'SHT Virtual Input' "
+        "(or your chosen virtual cable).",
+        "Select that same device as the Virtual Audio Source in the previous step.",
     };
     s.links = {
+        "https://github.com/igorgsduarte/sound-header-tracker",   // SHT releases page
         "https://vb-audio.com/Cable/",
     };
     s.canSkip    = false;

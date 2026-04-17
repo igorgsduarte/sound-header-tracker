@@ -35,9 +35,9 @@ bool GameModePipeline::prepare(const AppProfile& profile, DeviceManager& /*devMg
     loadHRTF(profile.audio.hrtfPath, hrtf_);
     engine_.setHRTF(hrtf_);
 
-    if (profile.tracker.enabled) {
-        engine_.setTracker(&tracker_);
-    }
+    // Always attach the tracker so the audio callback receives head orientation.
+    // When OpenTrack is not running, getOrientation() returns (0,0,0) — centred 7.1.
+    engine_.setTracker(&tracker_);
 
     AudioConfig audioCfg;
     audioCfg.sampleRate     = profile.audio.sampleRate;
@@ -64,12 +64,14 @@ bool GameModePipeline::start() {
         return false;
     }
 
-    if (profile_.tracker.enabled) {
-        if (!tracker_.start(profile_.tracker.host,
-                            static_cast<uint16_t>(profile_.tracker.port))) {
-            std::fprintf(stderr,
-                         "[GamePipeline] Failed to start tracker — orientation will be zero\n");
-        }
+    // Always start the tracker — if OpenTrack is not running, orientation stays at (0,0,0)
+    // which keeps the 7.1 field centred. The tracker start is non-fatal.
+    if (!tracker_.start(profile_.tracker.host,
+                        static_cast<uint16_t>(profile_.tracker.port))) {
+        std::fprintf(stderr,
+                     "[GamePipeline] Failed to start tracker on %s:%u — orientation will be zero\n",
+                     profile_.tracker.host.c_str(),
+                     static_cast<unsigned>(profile_.tracker.port));
     }
 
     if (!engine_.start()) {

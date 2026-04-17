@@ -41,8 +41,18 @@ bool AppController::initialise() {
         std::fprintf(stderr, "[AppController] Device enumeration failed\n");
         return false;
     }
+
+    // Auto-detect and configure SHT virtual audio devices when not already set.
+    const bool autoSelected = autoSelectVirtualDevices();
+
     deviceMgr_.selectInput(config_.engine.inputDevice);
     deviceMgr_.selectOutput(config_.engine.outputDevice);
+
+    // Persist the auto-detected indices so they survive restarts.
+    if (autoSelected) {
+        persistConfig();
+    }
+
     return true;
 }
 
@@ -105,7 +115,10 @@ void AppController::stopPipeline() {
 // ─────────────────────────────────────────────────────────────────────────────
 
 bool AppController::devicesConfigured() const noexcept {
-    return deviceMgr_.inputIndex() >= 0 && deviceMgr_.outputIndex() >= 0;
+    // Input device -1 means "use system default" which is always valid.
+    // We only require the output device to be explicitly configured so the
+    // user has consciously chosen where binaural audio will be routed.
+    return deviceMgr_.outputIndex() >= 0;
 }
 
 bool AppController::isProcessingEnabled() const {
@@ -274,6 +287,43 @@ void AppController::applyAudioSettings(double sampleRate, int bufferSize, float 
     config_.engine.sampleRate      = sampleRate;
     config_.engine.bufferSize      = bufferSize;
     config_.engine.smoothingFactor = smoothingFactor;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Virtual device auto-selection
+// ─────────────────────────────────────────────────────────────────────────────
+
+bool AppController::autoSelectVirtualDevices() {
+    bool changed = false;
+
+    // "SHT Virtual Input" is a WaveRT render endpoint — games write to it and
+    // SHT captures via WASAPI loopback.  PortAudio exposes it as an output
+    // device (maxOutputChannels > 0).  We look for it among all devices without
+    // filtering by input channels so WASAPI loopback can be used later.
+    if (config_.engine.inputDevice < 0) {
+        const int idx = deviceMgr_.findByName("SHT Virtual Input");
+        if (idx >= 0) {
+            config_.engine.inputDevice = idx;
+            std::fprintf(stdout,
+                         "[AppController] Auto-selected input: 'SHT Virtual Input' (index %d)\n",
+                         idx);
+            changed = true;
+        }
+    }
+
+    // "SHT Binaural Out" is the 2-ch render endpoint where processed audio is sent.
+    if (config_.engine.outputDevice < 0) {
+        const int idx = deviceMgr_.findByName("SHT Binaural Out");
+        if (idx >= 0) {
+            config_.engine.outputDevice = idx;
+            std::fprintf(stdout,
+                         "[AppController] Auto-selected output: 'SHT Binaural Out' (index %d)\n",
+                         idx);
+            changed = true;
+        }
+    }
+
+    return changed;
 }
 
 bool AppController::persistConfig() const {

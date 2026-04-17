@@ -28,7 +28,10 @@ ValidationIssue makeVdIssue(std::string code,
 } // namespace
 
 // Known virtual audio cable product name fragments (case-sensitive, substring match).
+// SHT's own driver takes priority; third-party cables remain as fallbacks.
 static constexpr const char* kVirtualPatterns[] = {
+    "SHT Virtual Input",   // SHTVirtualAudio.sys — preferred (bundled driver)
+    "SHT Virtual",         // any other SHT virtual endpoint
     "VB-Audio",
     "CABLE Input",
     "CABLE Output",
@@ -84,9 +87,10 @@ ValidationReport VirtualDeviceValidator::validate(const DeviceManager& deviceMan
             "No virtual audio cable detected.",
             "Games mode requires an 8-channel virtual input device to intercept "
             "the game's 7.1 output.  None of the recognised patterns ("
-            "VB-Audio, CABLE Input, Virtual Audio Cable, Voicemeeter, BlackHole) "
+            "SHT Virtual Input, VB-Audio, CABLE Input, Virtual Audio Cable, Voicemeeter, BlackHole) "
             "were found in the device list.",
-            "Install VB-Audio Virtual Cable (Windows) or BlackHole 16ch (macOS) "
+            "Run the SHT installer to install the bundled SHT Virtual Audio driver, "
+            "or install VB-Audio Virtual Cable (Windows) / BlackHole 16ch (macOS) "
             "and set the game's audio output to that device.",
             ValidationStatus::Failed, ValidationSeverity::Error));
         return report;

@@ -46,7 +46,9 @@ GameModeReadiness checkGameModeReadiness(const AppConfig&     config,
     // ── Virtual device presence (named-pattern heuristic) ───────────────────
     // Full details are delegated to VirtualDeviceValidator; here we mirror the
     // check so GameModeReadiness is self-contained and GUI-ready.
+    // SHT's own driver is checked first, then third-party cables as fallback.
     static constexpr const char* kVirtualPatterns[] = {
+        "SHT Virtual Input", "SHT Virtual",
         "VB-Audio", "CABLE Input", "Virtual Audio Cable",
         "Voicemeeter", "BlackHole",
     };
@@ -64,7 +66,9 @@ GameModeReadiness checkGameModeReadiness(const AppConfig&     config,
     }
     if (!r.virtualDevice) {
         r.virtualDeviceNote =
-            "No virtual audio cable detected. Install VB-Audio Cable, BlackHole 16ch, or similar.";
+            "No virtual audio cable detected. "
+            "Reinstall SHT to install the bundled SHT Virtual Audio driver, "
+            "or install VB-Audio Cable / BlackHole 16ch as an alternative.";
     }
 
     // ── Head tracker (optional) ───────────────────────────────────────────────

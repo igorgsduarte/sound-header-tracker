@@ -10,6 +10,7 @@ AppBridge::AppBridge(AppConfig config, std::string configPath, QObject* parent)
     , stateMachine_()
     , controller_(std::make_unique<AppController>(stateMachine_, std::move(config), std::move(configPath)))
     , pendingOutputDevice_(controller_->config().engine.outputDevice)
+    , pendingInputDevice_(controller_->config().engine.inputDevice)
     , pendingSampleRate_(controller_->config().engine.sampleRate)
     , pendingBufferSize_(controller_->config().engine.bufferSize)
     , pendingTrackerHost_(QString::fromStdString(controller_->config().engine.trackerHost))
@@ -20,6 +21,10 @@ AppBridge::AppBridge(AppConfig config, std::string configPath, QObject* parent)
           controller_->config().activeProfileId.find("games") != std::string::npos ? "game" : "music"))
 {
     controller_->initialise();
+    // Sync pending device indices: initialise() may have auto-selected SHT
+    // virtual audio devices, so read back the resolved values.
+    pendingInputDevice_  = controller_->config().engine.inputDevice;
+    pendingOutputDevice_ = controller_->config().engine.outputDevice;
     controller_->loadStartupProfile();
     controller_->startPipeline();
     startRadarTimer();
@@ -35,6 +40,10 @@ bool AppBridge::processingEnabled() const {
 
 int AppBridge::outputDeviceIndex() const {
     return controller_->config().engine.outputDevice;
+}
+
+int AppBridge::inputDeviceIndex() const {
+    return controller_->config().engine.inputDevice;
 }
 
 QStringList AppBridge::availableDevices() const {
@@ -81,6 +90,34 @@ bool AppBridge::configValid() const {
     return controller_->config().engine.outputDevice >= 0;
 }
 
+bool AppBridge::canEnableProcessing() const {
+    return controller_->devicesConfigured();
+}
+
+bool AppBridge::trackingEnabled() const {
+    return trackingEnabled_;
+}
+
+bool AppBridge::trackerReceivingData() const {
+    return controller_->pipelineStatus().trackerActive;
+}
+
+bool AppBridge::pipelineRunning() const {
+    return controller_->pipelineStatus().running;
+}
+
+bool AppBridge::hrtfUsingFallback() const {
+    return controller_->config().engine.hrtfPath.empty();
+}
+
+bool AppBridge::driverInstalled() const {
+    return controller_->driverManager().isInstalled();
+}
+
+QString AppBridge::driverStatus() const {
+    return QString::fromStdString(controller_->driverManager().statusDescription());
+}
+
 // ── Invokable methods ─────────────────────────────────────────────────────────
 
 void AppBridge::toggleProcessing() {
@@ -90,17 +127,23 @@ void AppBridge::toggleProcessing() {
         controller_->enableProcessing();
     }
     emit processingEnabledChanged();
+    emit pipelineRunningChanged();
+}
+
+void AppBridge::toggleTracking() {
+    trackingEnabled_ = !trackingEnabled_;
+    emit trackingEnabledChanged();
 }
 
 void AppBridge::saveConfig() {
     // Apply device/tracking/HRTF delta first.
     controller_->applyConfigDelta(
-        controller_->config().engine.inputDevice,
+        pendingInputDevice_,
         pendingOutputDevice_,
         pendingTrackerHost_.toStdString(),
         pendingTrackerPort_,
         pendingHrtfPath_.toStdString(),
-        false
+        trackingEnabled_
     );
 
     // Apply audio settings that applyConfigDelta does not cover.
@@ -113,6 +156,7 @@ void AppBridge::saveConfig() {
     controller_->persistConfig();
 
     emit outputDeviceIndexChanged();
+    emit inputDeviceIndexChanged();
     emit sampleRateChanged();
     emit bufferSizeChanged();
     emit trackerHostChanged();
@@ -120,10 +164,16 @@ void AppBridge::saveConfig() {
     emit hrtfPathChanged();
     emit smoothingFactorChanged();
     emit configValidChanged();
+    emit canEnableProcessingChanged();
+    emit pipelineRunningChanged();
 }
 
 void AppBridge::setOutputDevice(int index) {
     pendingOutputDevice_ = index;
+}
+
+void AppBridge::setInputDevice(int index) {
+    pendingInputDevice_ = index;
 }
 
 void AppBridge::setSampleRate(double rate) {

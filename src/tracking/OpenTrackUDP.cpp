@@ -80,7 +80,7 @@ OpenTrackUDP::~OpenTrackUDP() {
 bool OpenTrackUDP::start(const std::string& host, uint16_t port) {
     if (running_.load()) return true;
 
-    host_ = "127.0.0.1";
+    host_ = host.empty() ? "0.0.0.0" : host;
     port_ = port;
 
 #ifdef _WIN32
@@ -202,7 +202,17 @@ Orientation OpenTrackUDP::getOrientation() const noexcept {
 // ---------------------------------------------------------------------------
 // Internal thread
 
+// OpenTrack "UDP sender" binary packet layout (48 bytes, little-endian doubles):
+//   [0]  x        (cm, position — ignored for head tracking)
+//   [1]  y        (cm, position — ignored for head tracking)
+//   [2]  z        (cm, position — ignored for head tracking)
+//   [3]  yaw      (degrees, -180…+180)
+//   [4]  pitch    (degrees,  -90…+90)
+//   [5]  roll     (degrees, -180…+180)
+constexpr int kBinaryPacketSize = 48; // 6 * sizeof(double)
+
 void OpenTrackUDP::listenerLoop() {
+    // Buffer large enough for both the 48-byte binary packet and any text fallback.
     char buf[256];
 
     while (running_.load(std::memory_order_acquire)) {
@@ -218,32 +228,36 @@ void OpenTrackUDP::listenerLoop() {
 #endif
         if (n <= 0) continue; // timeout or error — loop and check running_
 
-        buf[n] = '\0';
-
-        // OpenTrack protocol: "yaw,pitch,roll\n" (values in degrees)
         float y = 0.0f, p = 0.0f, rl = 0.0f;
-        if (std::sscanf(buf, "%f,%f,%f", &y, &p, &rl) == 3) {
-            // Validate input ranges to prevent malicious or corrupted data
-            if (!isValidOrientation(y, p, rl)) {
-                // Silently discard invalid packets
-                continue;
+
+        if (n == kBinaryPacketSize) {
+            // Standard OpenTrack UDP binary protocol: 6 doubles, extract yaw/pitch/roll.
+            double vals[6];
+            std::memcpy(vals, buf, sizeof(vals));
+            y  = static_cast<float>(vals[3]); // yaw
+            p  = static_cast<float>(vals[4]); // pitch
+            rl = static_cast<float>(vals[5]); // roll
+        } else {
+            // Fallback: text "yaw,pitch,roll\n" (used by some other tools).
+            buf[n] = '\0';
+            if (std::sscanf(buf, "%f,%f,%f", &y, &p, &rl) != 3) {
+                continue; // unrecognised format
             }
-
-            // Seqlock-style atomic write (odd generation while updating).
-            // Use fetch_add for atomic increment to prevent race conditions
-            // where another thread could see a stale generation value.
-            // First increment uses relaxed ordering since it just signals "write in progress".
-            (void)orientationState_.generation.fetch_add(1u, std::memory_order_relaxed);
-            // Generation is now odd (writer in progress)
-
-            orientationState_.yaw.store(y,  std::memory_order_relaxed);
-            orientationState_.pitch.store(p, std::memory_order_relaxed);
-            orientationState_.roll.store(rl, std::memory_order_relaxed);
-
-            std::atomic_thread_fence(std::memory_order_release);
-            // Increment again to make generation even (write complete)
-            orientationState_.generation.fetch_add(1u, std::memory_order_release);
         }
+
+        if (!isValidOrientation(y, p, rl)) {
+            continue; // discard out-of-range or NaN/Inf values
+        }
+
+        // Seqlock-style atomic write: odd generation = write in progress.
+        (void)orientationState_.generation.fetch_add(1u, std::memory_order_relaxed);
+
+        orientationState_.yaw.store(y,  std::memory_order_relaxed);
+        orientationState_.pitch.store(p, std::memory_order_relaxed);
+        orientationState_.roll.store(rl, std::memory_order_relaxed);
+
+        std::atomic_thread_fence(std::memory_order_release);
+        orientationState_.generation.fetch_add(1u, std::memory_order_release);
     }
 }
 

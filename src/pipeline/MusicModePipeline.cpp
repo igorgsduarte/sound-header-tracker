@@ -31,15 +31,14 @@ void loadHRTFMusic(const std::string& hrtfPath, HRTFLoader& hrtf) {
 bool MusicModePipeline::prepare(const AppProfile& profile, DeviceManager& /*devMgr*/) {
     profile_  = profile;
     prepared_ = false;
-    tracker_.reset();
 
     loadHRTFMusic(profile.audio.hrtfPath, hrtf_);
     engine_.setHRTF(hrtf_);
 
-    if (profile.tracker.enabled) {
-        tracker_ = std::make_unique<OpenTrackUDP>();
-        engine_.setTracker(tracker_.get());
-    }
+    // Always create and attach the tracker so the audio callback receives head orientation
+    // when OpenTrack is running. When not running, orientation stays at (0,0,0) — head-locked.
+    tracker_ = std::make_unique<OpenTrackUDP>();
+    engine_.setTracker(tracker_.get());
 
     AudioConfig audioCfg;
     audioCfg.sampleRate     = profile.audio.sampleRate;
@@ -66,11 +65,14 @@ bool MusicModePipeline::start() {
         return false;
     }
 
-    if (tracker_ && profile_.tracker.enabled) {
+    // Always start the tracker — non-fatal if OpenTrack isn't running.
+    if (tracker_) {
         if (!tracker_->start(profile_.tracker.host,
                              static_cast<uint16_t>(profile_.tracker.port))) {
             std::fprintf(stderr,
-                         "[MusicPipeline] Failed to start tracker — using head-locked mode\n");
+                         "[MusicPipeline] Failed to start tracker on %s:%u — using head-locked mode\n",
+                         profile_.tracker.host.c_str(),
+                         static_cast<unsigned>(profile_.tracker.port));
         }
     }
 
