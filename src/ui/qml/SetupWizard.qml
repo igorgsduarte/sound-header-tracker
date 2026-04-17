@@ -249,6 +249,40 @@ Item {
                             verticalAlignment:   Text.AlignVCenter
                         }
                     }
+
+                    // "Rescan" button shown only on the Virtual Audio Device step (step 0)
+                    Button {
+                        visible:          currentStep === 0
+                        Layout.fillWidth: true
+                        text: bridge.virtualDeviceStatus === "ok"
+                              ? "✓  Virtual cable detected!"
+                              : "🔄  Already installed — Rescan"
+
+                        background: Rectangle {
+                            color: {
+                                if (bridge.virtualDeviceStatus === "ok") return "#1B3A1B"
+                                return parent.hovered ? "#2A1A2E" : "#1C1C1E"
+                            }
+                            radius:       8
+                            border.color: bridge.virtualDeviceStatus === "ok" ? "#4CAF50" : "#7B1FA2"
+                            border.width: 1
+                        }
+
+                        contentItem: Text {
+                            text:  parent.text
+                            color: bridge.virtualDeviceStatus === "ok" ? "#4CAF50" : "#7B1FA2"
+                            font.pixelSize: 12
+                            font.weight:    Font.Medium
+                            horizontalAlignment: Text.AlignHCenter
+                            verticalAlignment:   Text.AlignVCenter
+                        }
+
+                        onClicked: {
+                            if (bridge.virtualDeviceStatus !== "ok") {
+                                bridge.refreshDevices()
+                            }
+                        }
+                    }
                 }
             }
         }

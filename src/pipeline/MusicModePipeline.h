@@ -38,6 +38,9 @@ public:
     void setBypass(bool bypass) noexcept;
     [[nodiscard]] bool isBypassed() const noexcept;
 
+    void startTracker(const std::string& host, int port) override;
+    void stopTracker() override;
+
 private:
     AppProfile   profile_;
     HRTFLoader   hrtf_;

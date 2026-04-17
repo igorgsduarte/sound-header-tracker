@@ -240,4 +240,11 @@ DeviceValidationReport DeviceManager::validateSelection(const AudioStreamRequest
     return report;
 }
 
+const AudioDeviceInfo* DeviceManager::findDevice(int index) const noexcept {
+    for (const auto& d : devices_) {
+        if (d.index == index) return &d;
+    }
+    return nullptr;
+}
+
 } // namespace sht

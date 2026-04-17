@@ -1,5 +1,7 @@
 #include "ui/AppBridge.h"
 
+#include "app/VirtualDeviceValidator.h"
+
 #include <QString>
 #include <QVariantMap>
 
@@ -26,7 +28,30 @@ AppBridge::AppBridge(AppConfig config, std::string configPath, QObject* parent)
     pendingInputDevice_  = controller_->config().engine.inputDevice;
     pendingOutputDevice_ = controller_->config().engine.outputDevice;
     controller_->loadStartupProfile();
-    controller_->startPipeline();
+
+    // Wire state machine → appState_ bridge property so QML can react to
+    // state transitions (e.g. auto-open setup wizard on GuidedSetup).
+    stateMachine_.onStateChange([this](AppState /*from*/, AppState to, AppEvent /*ev*/) {
+        const QString newState = QString::fromUtf8(toString(to));
+        if (appState_ != newState) {
+            appState_ = newState;
+            emit appStateChanged();
+        }
+    });
+
+    if (!controller_->startPipeline()) {
+        setLastError(QString::fromStdString(controller_->lastError()));
+        // Use the state machine's current state to set appState_.
+        const AppState sm = stateMachine_.currentState();
+        appState_ = (sm == AppState::GuidedSetup)
+                        ? QStringLiteral("guided-setup")
+                        : QStringLiteral("error");
+    } else {
+        appState_ = QStringLiteral("ready");
+    }
+    // Emit initial state so QML bindings update even if no transition fires.
+    emit appStateChanged();
+
     startRadarTimer();
 }
 
@@ -118,21 +143,64 @@ QString AppBridge::driverStatus() const {
     return QString::fromStdString(controller_->driverManager().statusDescription());
 }
 
+QString AppBridge::lastError() const {
+    return lastError_;
+}
+
+QString AppBridge::virtualDeviceStatus() const {
+    VirtualDeviceValidator vdv;
+    const AudioDeviceInfo* vd = vdv.findVirtualDevice(controller_->deviceManager());
+    if (!vd) return QStringLiteral("missing");
+    if (vd->maxInputChannels < VirtualDeviceValidator::kRequiredChannels)
+        return QStringLiteral("insufficient-channels");
+    if (!VirtualDeviceValidator::isVirtualByName(vd->name))
+        return QStringLiteral("unnamed");
+    return QStringLiteral("ok");
+}
+
+QString AppBridge::appState() const {
+    return appState_;
+}
+
+double AppBridge::dspLatencyMs() const {
+    return controller_->pipelineStatus().lastCallbackMs;
+}
+
+quint64 AppBridge::dropoutCount() const {
+    return static_cast<quint64>(controller_->pipelineStatus().dropoutCount);
+}
+
 // ── Invokable methods ─────────────────────────────────────────────────────────
 
 void AppBridge::toggleProcessing() {
     if (controller_->isProcessingEnabled()) {
         controller_->disableProcessing();
+        setLastError(QString{});
     } else {
-        controller_->enableProcessing();
+        if (!controller_->enableProcessing()) {
+            setLastError(QString::fromStdString(controller_->lastError()));
+            appState_ = QStringLiteral("error");
+            emit appStateChanged();
+        } else {
+            setLastError(QString{});
+            appState_ = QStringLiteral("ready");
+            emit appStateChanged();
+        }
     }
     emit processingEnabledChanged();
     emit pipelineRunningChanged();
+    emit canEnableProcessingChanged();
 }
 
 void AppBridge::toggleTracking() {
     trackingEnabled_ = !trackingEnabled_;
+    if (trackingEnabled_) {
+        controller_->startTrackerOnPipeline();
+    } else {
+        controller_->stopTrackerOnPipeline();
+    }
     emit trackingEnabledChanged();
+    emit trackerReceivingDataChanged();
 }
 
 void AppBridge::saveConfig() {
@@ -215,6 +283,27 @@ void AppBridge::setMode(QString mode) {
     emit activeModeChanged();
 }
 
+void AppBridge::refreshDevices() {
+    controller_->deviceManager().refresh();
+    // Re-sync pending device indices after the refresh.
+    pendingInputDevice_  = controller_->config().engine.inputDevice;
+    pendingOutputDevice_ = controller_->config().engine.outputDevice;
+    emit availableDevicesChanged();
+    emit inputDeviceIndexChanged();
+    emit outputDeviceIndexChanged();
+    emit canEnableProcessingChanged();
+    emit configValidChanged();
+}
+
+void AppBridge::dismissError() {
+    controller_->clearLastError();
+    setLastError(QString{});
+    if (appState_ == QStringLiteral("error")) {
+        appState_ = QStringLiteral("ready");
+        emit appStateChanged();
+    }
+}
+
 // ── Radar timer ───────────────────────────────────────────────────────────────
 
 void AppBridge::startRadarTimer() {
@@ -223,6 +312,12 @@ void AppBridge::startRadarTimer() {
 }
 
 void AppBridge::onRadarTick() {
+    // Emit live status updates so QML stays in sync without explicit signals.
+    emit trackerReceivingDataChanged();
+    emit pipelineRunningChanged();
+    emit dspLatencyMsChanged();
+    emit dropoutCountChanged();
+
     if (!controller_->isSpatialRadarEnabled()) {
         return;
     }
@@ -245,6 +340,13 @@ void AppBridge::onRadarTick() {
         snapshot.headOrientation.yaw,
         snapshot.headOrientation.pitch
     );
+}
+
+void AppBridge::setLastError(const QString& msg) {
+    if (lastError_ != msg) {
+        lastError_ = msg;
+        emit lastErrorChanged();
+    }
 }
 
 } // namespace sht

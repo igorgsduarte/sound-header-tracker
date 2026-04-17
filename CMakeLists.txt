@@ -8,10 +8,12 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-# Qt MOC/RCC auto-generation
-set(CMAKE_AUTOMOC ON)
-set(CMAKE_AUTORCC ON)
-set(CMAKE_AUTOUIC ON)
+# Qt MOC/RCC auto-generation — only needed when building the GUI
+if(SHT_BUILD_GUI)
+    set(CMAKE_AUTOMOC ON)
+    set(CMAKE_AUTORCC ON)
+    set(CMAKE_AUTOUIC ON)
+endif()
 
 if(NOT CMAKE_BUILD_TYPE)
     set(CMAKE_BUILD_TYPE Release)
@@ -33,9 +35,15 @@ endif()
 # Dependencies
 # ─────────────────────────────────────────────────────────────────────────────
 
-# Qt6 (cross-platform QML UI)
-find_package(Qt6 REQUIRED COMPONENTS Core Gui Quick Qml QuickControls2)
-message(STATUS "Qt6 found: ${Qt6_VERSION}")
+# Qt6 (cross-platform QML UI) — required for the main GUI, optional for tests
+option(SHT_BUILD_GUI "Build the Qt6 QML GUI (requires Qt6)" ON)
+
+if(SHT_BUILD_GUI)
+    find_package(Qt6 REQUIRED COMPONENTS Core Gui Quick Qml QuickControls2)
+    message(STATUS "Qt6 found: ${Qt6_VERSION}")
+else()
+    message(STATUS "SHT_BUILD_GUI=OFF — skipping Qt6 GUI")
+endif()
 
 # Eigen (header-only)
 # Accept any Eigen3 version provided by the system/vcpkg (vcpkg installed Eigen 5+)
@@ -102,31 +110,41 @@ else()
 endif()
 
 # ─────────────────────────────────────────────────────────────────────────────
-# Dear ImGui (Win32 + OpenGL3 backend)
+# Dear ImGui (Win32 + OpenGL3 backend) — optional, only used by ImGuiAppShell
 # ─────────────────────────────────────────────────────────────────────────────
 set(IMGUI_DIR ${CMAKE_CURRENT_SOURCE_DIR}/extern/imgui)
 set(IMPLOT_DIR ${CMAKE_CURRENT_SOURCE_DIR}/extern/implot)
 
-add_library(imgui STATIC
-    ${IMGUI_DIR}/imgui.cpp
-    ${IMGUI_DIR}/imgui_draw.cpp
-    ${IMGUI_DIR}/imgui_tables.cpp
-    ${IMGUI_DIR}/imgui_widgets.cpp
-)
-if(WIN32)
-    target_sources(imgui PRIVATE
-        ${IMGUI_DIR}/backends/imgui_impl_win32.cpp
-        ${IMGUI_DIR}/backends/imgui_impl_opengl3.cpp
+if(EXISTS "${IMGUI_DIR}/imgui.cpp")
+    add_library(imgui STATIC
+        ${IMGUI_DIR}/imgui.cpp
+        ${IMGUI_DIR}/imgui_draw.cpp
+        ${IMGUI_DIR}/imgui_tables.cpp
+        ${IMGUI_DIR}/imgui_widgets.cpp
     )
-endif()
-target_include_directories(imgui PUBLIC ${IMGUI_DIR} ${IMGUI_DIR}/backends)
+    if(WIN32)
+        target_sources(imgui PRIVATE
+            ${IMGUI_DIR}/backends/imgui_impl_win32.cpp
+            ${IMGUI_DIR}/backends/imgui_impl_opengl3.cpp
+        )
+    endif()
+    target_include_directories(imgui PUBLIC ${IMGUI_DIR} ${IMGUI_DIR}/backends)
 
-add_library(implot STATIC
-    ${IMPLOT_DIR}/implot.cpp
-    ${IMPLOT_DIR}/implot_items.cpp
-)
-target_include_directories(implot PUBLIC ${IMPLOT_DIR})
-target_link_libraries(implot PUBLIC imgui)
+    add_library(implot STATIC
+        ${IMPLOT_DIR}/implot.cpp
+        ${IMPLOT_DIR}/implot_items.cpp
+    )
+    target_include_directories(implot PUBLIC ${IMPLOT_DIR})
+    target_link_libraries(implot PUBLIC imgui)
+    set(SHT_HAS_IMGUI TRUE)
+    message(STATUS "ImGui found in extern/ — ImGuiAppShell will be available")
+else()
+    # Create stub interface targets so other targets can link without errors.
+    add_library(imgui INTERFACE)
+    add_library(implot INTERFACE)
+    set(SHT_HAS_IMGUI FALSE)
+    message(STATUS "ImGui not found in extern/ — ImGuiAppShell is not available")
+endif()
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Source files
@@ -154,32 +172,16 @@ set(SHT_SOURCES
     src/ui/AppStateMachine.cpp
     src/ui/SplashPresenter.cpp
     src/ui/SetupWizardPresenter.cpp
-    src/ui/DashboardPresenter.cpp
-    src/ui/SettingsPresenter.cpp
-    src/ui/DevicePickerPresenter.cpp
     src/ui/AppController.cpp
     # Phase 4 – Music mode
     src/app/MusicModeValidator.cpp
-    src/ui/MusicModePresenter.cpp
     # Phase 4 – Games mode
     src/app/GameModeReadiness.cpp
     src/app/GameOnboarding.cpp
     src/app/VirtualDeviceValidator.cpp
     src/app/DriverManager.cpp
-    src/ui/TrackingConfigPresenter.cpp
-    src/ui/SessionPreflightPresenter.cpp
-    # Design system — shared widgets and theme
-    src/ui/design/Theme.cpp
-    src/ui/design/Widgets.cpp
-    src/ui/design/RadarComponent.cpp
-    # Screens
-    src/ui/screens/SplashScreen.cpp
-    src/ui/screens/DashboardScreen.cpp
-    src/ui/screens/AdvancedSettingsScreen.cpp
-    src/ui/screens/DiagnosticsScreen.cpp
-    src/ui/screens/SetupWizardScreen.cpp
-    src/ui/screens/SafeModeScreen.cpp
-    src/ui/screens/NavigationBar.cpp
+    # Utility
+    src/util/Logger.cpp
 )
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -190,17 +192,12 @@ add_library(sht_lib STATIC ${SHT_SOURCES})
 target_include_directories(sht_lib
     PUBLIC
         ${CMAKE_CURRENT_SOURCE_DIR}/src
-        ${CMAKE_CURRENT_SOURCE_DIR}/extern/imgui
-        ${CMAKE_CURRENT_SOURCE_DIR}/extern/imgui/backends
-        ${CMAKE_CURRENT_SOURCE_DIR}/extern/implot
 )
 
 target_link_libraries(sht_lib
     PUBLIC
         Eigen3::Eigen
         nlohmann_json::nlohmann_json
-        imgui
-        implot
     PRIVATE
         portaudio
 )
@@ -238,6 +235,8 @@ target_compile_options(sht_lib PRIVATE
 # ─────────────────────────────────────────────────────────────────────────────
 # Main executable (Qt QML GUI)
 # ─────────────────────────────────────────────────────────────────────────────
+if(SHT_BUILD_GUI)
+
 if(WIN32)
     qt_add_executable(sht WIN32 src/main.cpp
         src/ui/QtQmlAppShell.cpp
@@ -261,12 +260,14 @@ qt_add_qml_module(sht
         src/ui/qml/MainWindow.qml
         src/ui/qml/ConfigWindow.qml
         src/ui/qml/SetupWizard.qml
+        src/ui/qml/SplashOverlay.qml
         src/ui/qml/components/IconButton.qml
         src/ui/qml/components/CustomComboBox.qml
         src/ui/qml/components/CustomTextField.qml
         src/ui/qml/components/CustomSlider.qml
         src/ui/qml/components/SegmentedControl.qml
         src/ui/qml/components/VisualizationCanvas.qml
+        src/ui/qml/components/Theme.qml
     RESOURCES
         src/assets/active-icon.png
         src/assets/active-on-icon.png
@@ -302,6 +303,8 @@ if(WIN32)
     target_link_options(sht PRIVATE /ENTRY:mainCRTStartup)
 endif()
 
+endif() # SHT_BUILD_GUI
+
 # ─────────────────────────────────────────────────────────────────────────────
 # Tests
 # ─────────────────────────────────────────────────────────────────────────────
@@ -325,14 +328,24 @@ target_link_libraries(startup_tests
 )
 add_test(NAME startup_tests COMMAND startup_tests)
 
+add_executable(pipeline_tests tests/pipeline_tests.cpp)
+target_link_libraries(pipeline_tests
+    PRIVATE
+        sht_lib
+        portaudio
+)
+add_test(NAME pipeline_tests COMMAND pipeline_tests)
+
 # ─────────────────────────────────────────────────────────────────────────────
 # Install rules
 # ─────────────────────────────────────────────────────────────────────────────
 
 # Install the main executable
-install(TARGETS sht
-    RUNTIME DESTINATION bin
-)
+if(SHT_BUILD_GUI)
+    install(TARGETS sht
+        RUNTIME DESTINATION bin
+    )
+endif()
 
 # Install default config file
 install(FILES config/config.json

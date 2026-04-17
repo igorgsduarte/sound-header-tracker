@@ -28,7 +28,6 @@ public:
     [[nodiscard]] const AudioDeviceInfo* findVirtualDevice(
         const DeviceManager& deviceManager) const;
 
-private:
     // Returns true if the device name looks like a virtual audio cable.
     [[nodiscard]] static bool isVirtualByName(const std::string& name) noexcept;
 };

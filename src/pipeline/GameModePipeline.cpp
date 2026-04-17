@@ -1,7 +1,8 @@
 #include "pipeline/GameModePipeline.h"
 
-#include <cstdio>
+#include "util/Logger.h"
 #include <filesystem>
+#include <string>
 
 namespace sht {
 
@@ -14,7 +15,7 @@ namespace {
 void loadHRTF(const std::string& hrtfPath, HRTFLoader& hrtf) {
     if (hrtfPath.empty()) {
         hrtf.loadSynthetic();
-        std::fprintf(stderr, "[GamePipeline] No HRTF path — using synthetic dataset\n");
+        SHT_LOG_WARN("GamePipeline", "No HRTF path — using synthetic dataset");
         return;
     }
     std::error_code ec;
@@ -22,7 +23,7 @@ void loadHRTF(const std::string& hrtfPath, HRTFLoader& hrtf) {
                             ? hrtf.loadCIPIC(hrtfPath)
                             : hrtf.loadSOFA(hrtfPath);
     if (!loaded) {
-        std::fprintf(stderr, "[GamePipeline] HRTF load failed — using synthetic dataset\n");
+        SHT_LOG_WARN("GamePipeline", "HRTF load failed — using synthetic dataset");
     }
 }
 
@@ -39,6 +40,17 @@ bool GameModePipeline::prepare(const AppProfile& profile, DeviceManager& /*devMg
     // When OpenTrack is not running, getOrientation() returns (0,0,0) — centred 7.1.
     engine_.setTracker(&tracker_);
 
+    // Start the tracker here (during prepare) so it is live even if the audio
+    // stream has not yet started.  This is intentionally non-fatal: if
+    // OpenTrack is not running the tracker simply stays at (0,0,0).
+    if (!tracker_.start(profile_.tracker.host,
+                        static_cast<uint16_t>(profile_.tracker.port))) {
+        SHT_LOG_WARN("GamePipeline",
+                     "Tracker failed to bind on " + profile_.tracker.host +
+                     ":" + std::to_string(profile_.tracker.port) +
+                     " — orientation will be zero");
+    }
+
     AudioConfig audioCfg;
     audioCfg.sampleRate     = profile.audio.sampleRate;
     audioCfg.bufferSize     = static_cast<std::size_t>(profile.audio.bufferSize);
@@ -50,7 +62,8 @@ bool GameModePipeline::prepare(const AppProfile& profile, DeviceManager& /*devMg
     audioCfg.engineMode     = AudioEngineMode::Surround71Binaural;
 
     if (!engine_.open(audioCfg)) {
-        std::fprintf(stderr, "[GamePipeline] Failed to open audio stream\n");
+        SHT_LOG_ERROR("GamePipeline", "Failed to open audio stream");
+        tracker_.stop();
         return false;
     }
 
@@ -60,27 +73,29 @@ bool GameModePipeline::prepare(const AppProfile& profile, DeviceManager& /*devMg
 
 bool GameModePipeline::start() {
     if (!prepared_) {
-        std::fprintf(stderr, "[GamePipeline] start() called before prepare()\n");
+        SHT_LOG_ERROR("GamePipeline", "start() called before prepare()");
         return false;
     }
 
-    // Always start the tracker — if OpenTrack is not running, orientation stays at (0,0,0)
-    // which keeps the 7.1 field centred. The tracker start is non-fatal.
-    if (!tracker_.start(profile_.tracker.host,
-                        static_cast<uint16_t>(profile_.tracker.port))) {
-        std::fprintf(stderr,
-                     "[GamePipeline] Failed to start tracker on %s:%u — orientation will be zero\n",
-                     profile_.tracker.host.c_str(),
-                     static_cast<unsigned>(profile_.tracker.port));
+    // Tracker is already started in prepare(). Ensure it is running in case
+    // stopTracker() was called after prepare() but before start().
+    if (!tracker_.isRunning()) {
+        if (!tracker_.start(profile_.tracker.host,
+                            static_cast<uint16_t>(profile_.tracker.port))) {
+            SHT_LOG_WARN("GamePipeline",
+                         "Failed to (re)start tracker on " + profile_.tracker.host +
+                         ":" + std::to_string(profile_.tracker.port) +
+                         " — orientation will be zero");
+        }
     }
 
     if (!engine_.start()) {
-        std::fprintf(stderr, "[GamePipeline] Failed to start audio engine\n");
+        SHT_LOG_ERROR("GamePipeline", "Failed to start audio engine");
         tracker_.stop();
         return false;
     }
 
-    std::fprintf(stderr, "[GamePipeline] Running  profile=%s\n", profile_.id.c_str());
+    SHT_LOG_INFO("GamePipeline", "Running  profile=" + profile_.id);
     return true;
 }
 
@@ -98,10 +113,28 @@ bool GameModePipeline::isRunning() const noexcept {
 PipelineStatus GameModePipeline::status() const {
     PipelineStatus s;
     s.running        = engine_.isRunning();
-    s.trackerActive  = profile_.tracker.enabled && tracker_.isRunning();
+    // trackerActive reflects the live socket state rather than profile_.tracker.enabled,
+    // because profile_.tracker.enabled can be false in safe-mode-fallback profiles even
+    // though the tracker is intentionally running.  isRunning() is the ground truth.
+    s.trackerActive  = tracker_.isRunning();
     s.lastCallbackMs = engine_.lastCallbackMs();
+    s.dropoutCount   = engine_.dropoutCount();
     s.activePresetId = profile_.activePresetId;
     return s;
+}
+
+void GameModePipeline::startTracker(const std::string& host, int port) {
+    if (!tracker_.isRunning()) {
+        if (!tracker_.start(host, static_cast<uint16_t>(port))) {
+            SHT_LOG_WARN("GamePipeline",
+                         "startTracker: failed to bind on " + host +
+                         ":" + std::to_string(port));
+        }
+    }
+}
+
+void GameModePipeline::stopTracker() {
+    tracker_.stop();
 }
 
 SpatialRadarViewModel GameModePipeline::spatialSnapshot() const {

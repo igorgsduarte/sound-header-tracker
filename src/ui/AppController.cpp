@@ -83,23 +83,52 @@ bool AppController::loadStartupProfile() {
 }
 
 bool AppController::startPipeline() {
-    if (!activeProfile_) return false;
+    if (!activeProfile_) {
+        lastError_ = "No active profile loaded.";
+        return false;
+    }
 
     stopPipeline();
 
+    // Validate device config before attempting to open any audio stream.
+    const ValidationReport vr = validateForMode(activeProfile_->mode);
+    if (vr.hasBlockingIssues()) {
+        lastError_.clear();
+        for (const auto& issue : vr.issues) {
+            if (issue.isBlocking()) {
+                if (!lastError_.empty()) lastError_ += "\n";
+                lastError_ += issue.summary;
+            }
+        }
+        std::fprintf(stderr, "[AppController] Validation failed before startPipeline: %s\n",
+                     lastError_.c_str());
+        sm_.send(AppEvent::ValidationFailed);
+        return false;
+    }
+
     pipeline_ = buildPipeline(*activeProfile_);
-    if (!pipeline_) return false;
+    if (!pipeline_) {
+        lastError_ = "Failed to build pipeline for mode: " +
+                     std::string(toString(activeProfile_->mode));
+        return false;
+    }
 
     if (!pipeline_->prepare(*activeProfile_, deviceMgr_)) {
+        lastError_ = "Failed to open audio stream. Check that the selected input/output "
+                     "devices are connected and not in use by another application.";
         std::fprintf(stderr, "[AppController] Pipeline prepare failed\n");
         pipeline_.reset();
         return false;
     }
     if (!pipeline_->start()) {
+        lastError_ = "Audio engine failed to start. The device may have been disconnected.";
         std::fprintf(stderr, "[AppController] Pipeline start failed\n");
         pipeline_.reset();
         return false;
     }
+
+    lastError_.clear();
+    sm_.send(AppEvent::ValidationPassed);
     return true;
 }
 
@@ -115,10 +144,12 @@ void AppController::stopPipeline() {
 // ─────────────────────────────────────────────────────────────────────────────
 
 bool AppController::devicesConfigured() const noexcept {
-    // Input device -1 means "use system default" which is always valid.
-    // We only require the output device to be explicitly configured so the
-    // user has consciously chosen where binaural audio will be routed.
-    return deviceMgr_.outputIndex() >= 0;
+    // Output device must be explicitly chosen and must exist in the current enumeration.
+    // outputIndex() == -1 means "use system default", which is always valid.
+    // Any non-negative index must resolve to a real device.
+    const int outIdx = deviceMgr_.outputIndex();
+    if (outIdx < 0) return true; // -1 = default device, always acceptable
+    return deviceMgr_.findDevice(outIdx) != nullptr;
 }
 
 bool AppController::isProcessingEnabled() const {
@@ -126,12 +157,16 @@ bool AppController::isProcessingEnabled() const {
 }
 
 bool AppController::enableProcessing() {
-    if (!devicesConfigured()) return false;
+    if (!devicesConfigured()) {
+        lastError_ = "No output device is configured. Open Settings (⚙) and select your headphones.";
+        return false;
+    }
     return startPipeline();
 }
 
 void AppController::disableProcessing() {
     stopPipeline();
+    lastError_.clear();
 }
 
 std::unique_ptr<IPipeline> AppController::buildPipeline(const AppProfile& profile) {
@@ -153,6 +188,19 @@ void AppController::installSafeProfile() {
     profiles_     = {safe};
     activeProfile_ = safe;
     sm_.send(AppEvent::ForceSafeMode);
+}
+
+void AppController::startTrackerOnPipeline() {
+    if (pipeline_ && activeProfile_) {
+        pipeline_->startTracker(activeProfile_->tracker.host,
+                                activeProfile_->tracker.port);
+    }
+}
+
+void AppController::stopTrackerOnPipeline() {
+    if (pipeline_) {
+        pipeline_->stopTracker();
+    }
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -308,6 +356,24 @@ bool AppController::autoSelectVirtualDevices() {
                          "[AppController] Auto-selected input: 'SHT Virtual Input' (index %d)\n",
                          idx);
             changed = true;
+        } else {
+            // Fallback to common third-party virtual cables.
+            const int vbIdx = deviceMgr_.findByName("HiFi Cable");
+            const int vmIdx = vbIdx >= 0 ? vbIdx : deviceMgr_.findByName("CABLE Input");
+            const int bhIdx = (vbIdx < 0 && vmIdx < 0) ? deviceMgr_.findByName("BlackHole") : -1;
+            const int fallback = (vbIdx >= 0) ? vbIdx : (vmIdx >= 0 ? vmIdx : bhIdx);
+            if (fallback >= 0) {
+                config_.engine.inputDevice = fallback;
+                std::fprintf(stdout,
+                             "[AppController] SHT driver absent — auto-selected third-party "
+                             "virtual cable as input (index %d)\n", fallback);
+                changed = true;
+            } else {
+                std::fprintf(stderr,
+                             "[AppController] No virtual audio cable detected. "
+                             "Install VB-Audio Hi-Fi Cable (Windows) or BlackHole 16ch (macOS) "
+                             "and restart, or open Setup Guide (?) to get instructions.\n");
+            }
         }
     }
 
@@ -320,6 +386,11 @@ bool AppController::autoSelectVirtualDevices() {
                          "[AppController] Auto-selected output: 'SHT Binaural Out' (index %d)\n",
                          idx);
             changed = true;
+        } else {
+            // Leave at -1 (system default).  The user must choose via Settings.
+            std::fprintf(stderr,
+                         "[AppController] SHT Binaural Out not found — using system default "
+                         "output device. Open Settings (⚙) to select your headphones.\n");
         }
     }
 

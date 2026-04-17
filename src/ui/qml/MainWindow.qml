@@ -41,10 +41,30 @@ ApplicationWindow {
         height: container.height
     }
 
-    // Open setup wizard on startup if no device is configured.
+    // Splash/validation overlay — covers the whole window during startup checks.
+    SplashOverlay {
+        id: splashOverlay
+        bridge: root.bridge
+        parent: container
+        anchors.fill: parent
+        z: 20
+    }
+
+    // Open setup wizard on startup if no device is configured, or if the state
+    // machine detected blocking issues and transitioned to GuidedSetup.
     Component.onCompleted: {
-        if (!bridge.configValid) {
+        if (!bridge.configValid || bridge.appState === "guided-setup") {
             setupWizard.open()
+        }
+    }
+
+    // React to runtime state transitions (e.g. safe-mode after a pipeline crash).
+    Connections {
+        target: bridge
+        function onAppStateChanged() {
+            if (bridge.appState === "guided-setup") {
+                setupWizard.open()
+            }
         }
     }
 
@@ -53,16 +73,76 @@ ApplicationWindow {
         id: container
         anchors.fill: parent
         radius:       15
-        color:        "#111111"
-        border.color: "#2C2C2E"
+        color:        "#121214"
+        border.color: "#3A3A3C"
         border.width: 1
         clip:         true
+
+        // ── Error banner ──────────────────────────────────────────────────────
+        Rectangle {
+            id: errorBanner
+            visible:  bridge.lastError !== ""
+            anchors {
+                top:   parent.top
+                left:  parent.left
+                right: parent.right
+            }
+            height:  visible ? errorBannerContent.implicitHeight + 16 : 0
+            color:   "#3B1010"
+            radius:  15
+            z:       10
+
+            // Clip bottom corners so they square off against the content below.
+            Rectangle {
+                anchors { bottom: parent.bottom; left: parent.left; right: parent.right }
+                height: parent.radius
+                color:  parent.color
+            }
+
+            RowLayout {
+                id: errorBannerContent
+                anchors {
+                    left:   parent.left
+                    right:  parent.right
+                    top:    parent.top
+                    margins: 10
+                }
+                spacing: 8
+
+                Text {
+                    text:             "⚠"
+                    color:            "#FF5252"
+                    font.pixelSize:   14
+                }
+
+                Text {
+                    Layout.fillWidth: true
+                    text:             bridge.lastError
+                    color:            "#FFCDD2"
+                    font.pixelSize:   11
+                    wrapMode:         Text.WordWrap
+                    lineHeight:       1.3
+                }
+
+                // Dismiss button
+                Text {
+                    text:           "×"
+                    color:          "#FF5252"
+                    font.pixelSize: 16
+
+                    MouseArea {
+                        anchors.fill: parent
+                        onClicked:    bridge.dismissError()
+                    }
+                }
+            }
+        }
 
         // ── Header ────────────────────────────────────────────────────────────
         RowLayout {
             id: header
             anchors {
-                top:   parent.top
+                top:   errorBanner.visible ? errorBanner.bottom : parent.top
                 left:  parent.left
                 right: parent.right
                 margins: 12
@@ -237,6 +317,19 @@ ApplicationWindow {
                 }
             }
 
+            // Tracker-loss warning — bottom-centre of canvas
+            Text {
+                anchors {
+                    bottom:           parent.bottom
+                    horizontalCenter: parent.horizontalCenter
+                    bottomMargin:     6
+                }
+                visible:        bridge.pipelineRunning && bridge.trackingEnabled && !bridge.trackerReceivingData
+                text:           "OpenTrack not detected — head-locked"
+                color:          "#FFC107"
+                font.pixelSize: 9
+            }
+
             // Pipeline running indicator — bottom-right
             Rectangle {
                 anchors {
@@ -258,7 +351,7 @@ ApplicationWindow {
             }
         }
 
-        // ── Status row (tracking / pipeline info) ─────────────────────────────
+        // ── Status row (DSP latency / dropout counter) ────────────────────────
         Item {
             id: statusRow
             anchors {
@@ -267,7 +360,17 @@ ApplicationWindow {
                 right:  parent.right
                 bottomMargin: 2
             }
-            height: 0   // collapsed — status is shown inside the canvas
+            height: bridge.pipelineRunning ? 18 : 0
+            visible: bridge.pipelineRunning
+            clip: true
+
+            Text {
+                anchors.centerIn: parent
+                text: "DSP: " + bridge.dspLatencyMs.toFixed(2) + " ms \u2014 Dropouts: " + bridge.dropoutCount
+                color: bridge.dropoutCount > 0 ? "#FFC107" : "#8E8E93"
+                font.pixelSize: 10
+                font.family: "monospace"
+            }
         }
 
         // ── Footer — mode toggle ──────────────────────────────────────────────
