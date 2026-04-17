@@ -494,6 +494,9 @@ O produto, no estado atual, pode ser considerado funcional quando:
 ## 13. Design
 ### 13.1. Janela Principal (Main Window.png)
 
+![[Main Window.png]]
+
+
 A janela principal apresenta uma estética **dark mode** moderna, com cantos arredondados e uma paleta de cores baseada em tons de cinza muito escuro e detalhes em branco/roxo.
 
 - **Barra de Título:**
@@ -510,6 +513,8 @@ A janela principal apresenta uma estética **dark mode** moderna, com cantos arr
     - O modo selecionado ("Music") destaca-se com um fundo branco e texto preto, enquanto o modo inativo ("Game") permanece com texto cinza sobre fundo escuro.
 
 ### 13.2. Janela de Configurações (Config.png)
+
+![[Config.png]]
 
 Esta janela mantém a identidade visual da principal, mas sobrepõe os controles de ajuste técnico.
 ### Seções de Controle:
