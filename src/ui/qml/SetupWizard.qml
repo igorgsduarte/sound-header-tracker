@@ -255,8 +255,8 @@ Item {
                         visible:          currentStep === 0
                         Layout.fillWidth: true
                         text: bridge.virtualDeviceStatus === "ok"
-                              ? "✓  Virtual cable detectado!"
-                              : "🔄  Já instalei — Escanear novamente"
+                              ? "✓  Virtual cable detected!"
+                              : "🔄  Already installed — Rescan"
 
                         background: Rectangle {
                             color: {

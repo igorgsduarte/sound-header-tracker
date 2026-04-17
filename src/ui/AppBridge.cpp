@@ -246,6 +246,7 @@ void AppBridge::setHrtfPath(QString path) {
 
 void AppBridge::setSmoothingFactor(double v) {
     pendingSmoothingFactor_ = v;
+    // Do not emit here — emitted in saveConfig() consistent with other setters.
 }
 
 void AppBridge::setMode(QString mode) {

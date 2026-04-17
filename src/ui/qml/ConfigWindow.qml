@@ -266,7 +266,7 @@ Item {
                     Item { Layout.preferredHeight: 6 }
 
                     Text {
-                        text: "Diagnóstico"
+                        text: "Diagnostics"
                         color: "#8E8E93"
                         font.pixelSize: 12
                         font.weight: Font.Medium
@@ -297,10 +297,10 @@ Item {
                                 Text {
                                     text: {
                                         if (bridge.virtualDeviceStatus === "ok")
-                                            return "Virtual audio cable detectado"
+                                            return "Virtual audio cable detected"
                                         if (bridge.virtualDeviceStatus === "insufficient-channels")
-                                            return "Virtual cable com canais insuficientes (< 8ch)"
-                                        return "Virtual audio cable não encontrado"
+                                            return "Virtual cable has insufficient channels (< 8ch)"
+                                        return "Virtual audio cable not found"
                                     }
                                     color: "#CCCCCC"; font.pixelSize: 11
                                 }
@@ -316,8 +316,8 @@ Item {
                                 }
                                 Text {
                                     text: bridge.pipelineRunning
-                                          ? "Pipeline de áudio rodando"
-                                          : "Pipeline parado (pressione ⏻ para iniciar)"
+                                          ? "Audio pipeline running"
+                                          : "Pipeline stopped (press ⏻ to start)"
                                     color: "#CCCCCC"; font.pixelSize: 11
                                 }
                             }
@@ -332,8 +332,8 @@ Item {
                                 }
                                 Text {
                                     text: bridge.trackerReceivingData
-                                          ? "OpenTrack conectado (UDP ativo)"
-                                          : "Aguardando OpenTrack na porta " + bridge.trackerPort
+                                          ? "OpenTrack connected (UDP active)"
+                                          : "Waiting for OpenTrack on port " + bridge.trackerPort
                                     color: "#CCCCCC"; font.pixelSize: 11
                                 }
                             }
@@ -355,7 +355,7 @@ Item {
                             // DSP latency (only when running)
                             Text {
                                 visible: bridge.pipelineRunning
-                                text: "DSP latência: " + bridge.dspLatencyMs.toFixed(2) + " ms"
+                                text: "DSP latency: " + bridge.dspLatencyMs.toFixed(2) + " ms"
                                 color: "#8E8E93"; font.pixelSize: 10
                             }
                         }
@@ -365,7 +365,7 @@ Item {
                     Button {
                         Layout.fillWidth: true
                         Layout.preferredHeight: 36
-                        text: "🔄  Atualizar dispositivos"
+                        text: "🔄  Refresh devices"
 
                         background: Rectangle {
                             color:        parent.hovered ? "#3A3A3C" : "#2C2C2E"

@@ -112,9 +112,9 @@ bool GameModePipeline::isRunning() const noexcept {
 PipelineStatus GameModePipeline::status() const {
     PipelineStatus s;
     s.running        = engine_.isRunning();
-    // trackerActive reflects whether the tracker socket is live, regardless of
-    // profile_.tracker.enabled.  Being "running" already means it was started
-    // intentionally; the profile flag should not veto the live state.
+    // trackerActive reflects the live socket state rather than profile_.tracker.enabled,
+    // because profile_.tracker.enabled can be false in safe-mode-fallback profiles even
+    // though the tracker is intentionally running.  isRunning() is the ground truth.
     s.trackerActive  = tracker_.isRunning();
     s.lastCallbackMs = engine_.lastCallbackMs();
     s.activePresetId = profile_.activePresetId;
