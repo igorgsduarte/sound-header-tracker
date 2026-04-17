@@ -3,6 +3,7 @@
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#include <shellapi.h>
 #include <setupapi.h>
 #pragma comment(lib, "setupapi.lib")
 #endif
@@ -119,6 +120,43 @@ std::string DriverManager::statusDescription() const {
         default:
             return "SHT Virtual Audio driver status unknown.";
     }
+}
+
+DriverInstallState DriverManager::install(const std::string& infPath) const noexcept {
+#ifdef _WIN32
+    if (infPath.empty()) return DriverInstallState::Unknown;
+
+    if (GetFileAttributesA(infPath.c_str()) == INVALID_FILE_ATTRIBUTES)
+        return DriverInstallState::Unknown;
+
+    const std::string params = "/add-driver \"" + infPath + "\" /install";
+
+    SHELLEXECUTEINFOA sei{};
+    sei.cbSize       = sizeof(sei);
+    sei.fMask        = SEE_MASK_NOCLOSEPROCESS;
+    sei.lpVerb       = "runas";
+    sei.lpFile       = "pnputil.exe";
+    sei.lpParameters = params.c_str();
+    sei.nShow        = SW_HIDE;
+
+    if (!ShellExecuteExA(&sei) || !sei.hProcess)
+        return DriverInstallState::Unknown;
+
+    // Wait up to 120 s for pnputil to finish (UAC + INF copy + device creation).
+    WaitForSingleObject(sei.hProcess, 120000);
+
+    DWORD exitCode = 1;
+    GetExitCodeProcess(sei.hProcess, &exitCode);
+    CloseHandle(sei.hProcess);
+
+    // pnputil exit codes: 0 = success, 3010 = success but reboot required.
+    if (exitCode == 3010) return DriverInstallState::PendingReboot;
+    if (exitCode != 0)    return DriverInstallState::Unknown;
+
+    return queryInstallState();
+#else
+    return DriverInstallState::Unknown;
+#endif
 }
 
 } // namespace sht

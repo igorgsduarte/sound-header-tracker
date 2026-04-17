@@ -7,8 +7,14 @@
 #include <nlohmann/json.hpp>
 
 #include <cstdio>
+#include <filesystem>
 #include <fstream>
 #include <string>
+
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#endif
 
 using json = nlohmann::json;
 
@@ -40,6 +46,32 @@ bool AppController::initialise() {
     if (!deviceMgr_.refresh()) {
         std::fprintf(stderr, "[AppController] Device enumeration failed\n");
         return false;
+    }
+
+    // ── Auto-install the SHT Virtual Audio driver on first run ────────────────
+    // If the driver is missing, silently install it via pnputil (UAC prompt).
+    // This is the only external dependency SHT needs beyond OpenTrack.
+    if (driverMgr_.queryInstallState() == DriverInstallState::Missing) {
+        std::fprintf(stdout, "[AppController] SHT Virtual Audio driver not found — "
+                             "attempting automatic installation…\n");
+        const std::string infPath = resolveDriverInfPath();
+        if (infPath.empty()) {
+            std::fprintf(stderr, "[AppController] SHTVirtualAudio.inf not found next to "
+                                 "executable — cannot auto-install driver.\n");
+        } else {
+            std::fprintf(stdout, "[AppController] Installing from: %s\n", infPath.c_str());
+            const DriverInstallState state = driverMgr_.install(infPath);
+            if (state == DriverInstallState::Installed) {
+                std::fprintf(stdout, "[AppController] Driver installed successfully.\n");
+                deviceMgr_.refresh(); // re-enumerate to pick up new endpoints
+            } else if (state == DriverInstallState::PendingReboot) {
+                std::fprintf(stdout, "[AppController] Driver installed — a system reboot "
+                                     "is required to activate it.\n");
+            } else {
+                std::fprintf(stderr, "[AppController] Driver auto-install failed or was "
+                                     "cancelled — user may need to run as Administrator.\n");
+            }
+        }
     }
 
     // Auto-detect and configure SHT virtual audio devices when not already set.
@@ -340,6 +372,33 @@ void AppController::applyAudioSettings(double sampleRate, int bufferSize, float 
 // ─────────────────────────────────────────────────────────────────────────────
 // Virtual device auto-selection
 // ─────────────────────────────────────────────────────────────────────────────
+
+std::string AppController::resolveDriverInfPath() {
+    namespace fs = std::filesystem;
+
+#ifdef _WIN32
+    char buffer[MAX_PATH];
+    const DWORD len = GetModuleFileNameA(nullptr, buffer, MAX_PATH);
+    const fs::path exeDir = (len > 0 && len < MAX_PATH)
+        ? fs::path(std::string(buffer, len)).parent_path()
+        : fs::current_path();
+#else
+    const fs::path exeDir = fs::current_path();
+#endif
+
+    const fs::path candidates[] = {
+        exeDir / "driver" / "SHTVirtualAudio.inf",
+        exeDir / ".." / "driver" / "SHTVirtualAudio.inf",
+        exeDir / ".." / ".." / "driver" / "SHTVirtualAudio.inf",
+    };
+
+    for (const auto& c : candidates) {
+        std::error_code ec;
+        if (fs::exists(c, ec) && !ec)
+            return c.lexically_normal().make_preferred().string();
+    }
+    return {};
+}
 
 bool AppController::autoSelectVirtualDevices() {
     bool changed = false;

@@ -44,6 +44,15 @@ public:
 
     // Human-readable description of the current state (for diagnostics / UI).
     [[nodiscard]] std::string statusDescription() const;
+
+    // Install the driver from the given .inf file path.
+    // Requires elevation: on Windows this launches pnputil via ShellExecuteEx
+    // with the "runas" verb, showing a UAC prompt to the user if the process
+    // is not already elevated.
+    // Returns the new DriverInstallState after the install attempt.
+    // Returns Unknown if infPath does not exist or the install fails.
+    // On non-Windows platforms always returns Unknown.
+    [[nodiscard]] DriverInstallState install(const std::string& infPath) const noexcept;
 };
 
 } // namespace sht

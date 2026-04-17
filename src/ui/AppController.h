@@ -134,6 +134,10 @@ private:
     // virtual audio devices by name and select them automatically.
     // Returns true if any device was auto-selected (config updated).
     bool autoSelectVirtualDevices();
+
+    // Resolve the path to SHTVirtualAudio.inf bundled next to the executable.
+    // Returns an empty string if the file cannot be found.
+    [[nodiscard]] static std::string resolveDriverInfPath();
     AppStateMachine&  sm_;
     AppConfig         config_;
     std::string       configPath_;
