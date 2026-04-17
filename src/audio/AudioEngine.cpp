@@ -4,7 +4,62 @@
 #include <cstdio>
 #include <string>
 
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#include <audioclient.h>
+#include <mmdeviceapi.h>
+#include <functiondiscoverykeys_devpkey.h>
+#include <avrt.h>
+#include <objbase.h>
+
+#ifdef _MSC_VER
+#pragma comment(lib, "avrt.lib")
+#endif
+
+#ifndef AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM
+#define AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM 0x80000000
+#endif
+#ifndef AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY
+#define AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY 0x08000000
+#endif
+
 namespace sht {
+
+namespace {
+
+// IEEE float GUID: {00000003-0000-0010-8000-00AA00389B71}
+static const GUID kSubtypeIeeeFloat = {
+    0x00000003, 0x0000, 0x0010,
+    {0x80, 0x00, 0x00, 0xaa, 0x00, 0x38, 0x9b, 0x71}
+};
+
+// 7.1 surround channel mask: FL FR FC LFE BL BR SL SR
+constexpr DWORD kChannelMask71 =
+    SPEAKER_FRONT_LEFT | SPEAKER_FRONT_RIGHT |
+    SPEAKER_FRONT_CENTER | SPEAKER_LOW_FREQUENCY |
+    SPEAKER_BACK_LEFT | SPEAKER_BACK_RIGHT |
+    SPEAKER_SIDE_LEFT | SPEAKER_SIDE_RIGHT;
+
+constexpr DWORD kChannelMaskStereo =
+    SPEAKER_FRONT_LEFT | SPEAKER_FRONT_RIGHT;
+
+void fillFloat32Wfx(WAVEFORMATEXTENSIBLE& wfx, int ch, int rate, DWORD mask) {
+    wfx = {};
+    wfx.Format.wFormatTag      = WAVE_FORMAT_EXTENSIBLE;
+    wfx.Format.nChannels       = static_cast<WORD>(ch);
+    wfx.Format.nSamplesPerSec  = static_cast<DWORD>(rate);
+    wfx.Format.wBitsPerSample  = 32;
+    wfx.Format.nBlockAlign     = static_cast<WORD>(ch * 4);
+    wfx.Format.nAvgBytesPerSec = static_cast<DWORD>(rate * ch * 4);
+    wfx.Format.cbSize          = static_cast<WORD>(
+        sizeof(WAVEFORMATEXTENSIBLE) - sizeof(WAVEFORMATEX));
+    wfx.Samples.wValidBitsPerSample = 32;
+    wfx.dwChannelMask = mask;
+    wfx.SubFormat     = kSubtypeIeeeFloat;
+}
+
+} // namespace
 
 AudioEngine::~AudioEngine() {
     stop();
@@ -15,7 +70,7 @@ void AudioEngine::setHRTF(const HRTFLoader& loader) {
     renderer_.setHRTF(loader);
 }
 
-bool AudioEngine::open(const AudioConfig& cfg) {
+bool AudioEngine::open(const AudioConfig& cfg, const DeviceManager& dm) {
     if (cfg.sampleRate <= 0.0) {
         std::fprintf(stderr, "[AudioEngine] Invalid sample rate: %.3f\n", cfg.sampleRate);
         return false;
@@ -46,261 +101,423 @@ bool AudioEngine::open(const AudioConfig& cfg) {
         return false;
     }
 
-    PaStreamParameters inParams{};
-    inParams.device           = (cfg.inputDevice < 0)
-                                    ? Pa_GetDefaultInputDevice()
-                                    : cfg.inputDevice;
-    inParams.channelCount     = cfg.inputChannels;
-    inParams.sampleFormat     = paFloat32;
-    inParams.suggestedLatency = Pa_GetDeviceInfo(inParams.device)
-                                    ? Pa_GetDeviceInfo(inParams.device)->defaultLowInputLatency
-                                    : 0.005;
+    // ── Resolve WASAPI device IDs via DeviceManager ───────────────────────────
+    const AudioDeviceInfo* inputInfo  = (cfg.inputDevice  >= 0)
+        ? dm.findDevice(cfg.inputDevice)  : nullptr;
+    const AudioDeviceInfo* outputInfo = (cfg.outputDevice >= 0)
+        ? dm.findDevice(cfg.outputDevice) : nullptr;
 
-    outParams_.device          = (cfg.outputDevice < 0)
-                                    ? Pa_GetDefaultOutputDevice()
-                                    : cfg.outputDevice;
-    outParams_.channelCount    = cfg.outputChannels;
-    outParams_.sampleFormat    = paFloat32;
-    outParams_.suggestedLatency = Pa_GetDeviceInfo(outParams_.device)
-                                     ? Pa_GetDeviceInfo(outParams_.device)->defaultLowOutputLatency
-                                     : 0.005;
-    outParams_.hostApiSpecificStreamInfo = nullptr;
-
-#ifdef _WIN32
-    // When exclusive output is requested, open the output device in WASAPI
-    // exclusive mode so that Windows cannot route any other audio (e.g. raw
-    // game/simulator output) to the headphones simultaneously.  Only the
-    // processed binaural signal from this application will reach the device.
-    if (cfg.exclusiveOutput) {
-        const PaHostApiIndex wasapiIdx = Pa_HostApiTypeIdToHostApiIndex(paWASAPI);
-        if (wasapiIdx >= 0) {
-            const PaDeviceInfo* devInfo = Pa_GetDeviceInfo(outParams_.device);
-            if (devInfo && devInfo->hostApi == wasapiIdx) {
-                wasapiOutInfo_ = {};
-                wasapiOutInfo_.size        = sizeof(PaWasapiStreamInfo);
-                wasapiOutInfo_.hostApiType = paWASAPI;
-                wasapiOutInfo_.version     = 1;
-                wasapiOutInfo_.flags       = paWinWasapiExclusive;
-                outParams_.hostApiSpecificStreamInfo = &wasapiOutInfo_;
-                std::fprintf(stderr, "[AudioEngine] WASAPI exclusive mode enabled for output\n");
-            } else {
-                std::fprintf(stderr,
-                             "[AudioEngine] exclusive_output requested but output device is not "
-                             "WASAPI — falling back to shared mode\n");
-            }
-        } else {
-            std::fprintf(stderr,
-                         "[AudioEngine] exclusive_output requested but WASAPI host API not "
-                         "available — falling back to shared mode\n");
-        }
-    }
-#endif
-
-    PaError err = Pa_OpenStream(
-        &stream_,
-        &inParams,
-        &outParams_,
-        cfg.sampleRate,
-        static_cast<unsigned long>(cfg.bufferSize),
-        paClipOff,
-        &AudioEngine::paCallback,
-        this);
-
-#ifdef _WIN32
-    // If exclusive mode failed, retry in shared mode so the app can still run.
-    if (err != paNoError && cfg.exclusiveOutput &&
-        outParams_.hostApiSpecificStreamInfo != nullptr) {
-        std::fprintf(stderr,
-                     "[AudioEngine] Pa_OpenStream in exclusive mode failed (%s) — "
-                     "retrying in shared mode\n",
-                     Pa_GetErrorText(err));
-        outParams_.hostApiSpecificStreamInfo = nullptr;
-        err = Pa_OpenStream(
-            &stream_,
-            &inParams,
-            &outParams_,
-            cfg.sampleRate,
-            static_cast<unsigned long>(cfg.bufferSize),
-            paClipOff,
-            &AudioEngine::paCallback,
-            this);
-    }
-#endif
-
-    if (err != paNoError) {
-        std::fprintf(stderr, "[AudioEngine] Pa_OpenStream failed: %s\n",
-                     Pa_GetErrorText(err));
-        stream_ = nullptr;
+    if (cfg.inputDevice >= 0 && !inputInfo) {
+        std::fprintf(stderr, "[AudioEngine] Input device index %d not found\n",
+                     cfg.inputDevice);
         return false;
     }
-    engineMode_ = cfg.engineMode;
+    if (cfg.outputDevice >= 0 && !outputInfo) {
+        std::fprintf(stderr, "[AudioEngine] Output device index %d not found\n",
+                     cfg.outputDevice);
+        return false;
+    }
+
+    // ── Create a temporary enumerator (COM already initialised by WASAPIContext) ──
+    IMMDeviceEnumerator* enumerator = nullptr;
+    HRESULT hr = CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL,
+                                  __uuidof(IMMDeviceEnumerator),
+                                  reinterpret_cast<void**>(&enumerator));
+    if (FAILED(hr)) {
+        std::fprintf(stderr, "[AudioEngine] CoCreateInstance failed: 0x%08X\n",
+                     static_cast<unsigned>(hr));
+        return false;
+    }
+
+    // ── Open capture device ───────────────────────────────────────────────────
+    if (inputInfo) {
+        hr = enumerator->GetDevice(inputInfo->wasapiId.c_str(), &captureDevice_);
+    } else if (cfg.engineMode == AudioEngineMode::Surround71Binaural) {
+        // Auto-find "SHT Virtual Input" from device list
+        const int idx = dm.findByName("SHT Virtual Input");
+        const AudioDeviceInfo* d = (idx >= 0) ? dm.findDevice(idx) : nullptr;
+        if (d) {
+            hr = enumerator->GetDevice(d->wasapiId.c_str(), &captureDevice_);
+        } else {
+            std::fprintf(stderr, "[AudioEngine] 'SHT Virtual Input' not found — "
+                                 "install the SHT Virtual Audio driver\n");
+            enumerator->Release();
+            return false;
+        }
+    } else {
+        hr = enumerator->GetDefaultAudioEndpoint(eCapture, eConsole, &captureDevice_);
+    }
+    if (FAILED(hr) || !captureDevice_) {
+        std::fprintf(stderr, "[AudioEngine] Open capture device failed: 0x%08X\n",
+                     static_cast<unsigned>(hr));
+        enumerator->Release();
+        return false;
+    }
+
+    hr = captureDevice_->Activate(__uuidof(IAudioClient), CLSCTX_ALL, nullptr,
+                                   reinterpret_cast<void**>(&captureClient_));
+    if (FAILED(hr)) {
+        std::fprintf(stderr, "[AudioEngine] Activate capture client failed: 0x%08X\n",
+                     static_cast<unsigned>(hr));
+        close(); enumerator->Release(); return false;
+    }
+
+    // Capture format: float32 8ch @ sampleRate for Games, float32 1-2ch for Music.
+    const int captureCh = (cfg.engineMode == AudioEngineMode::Surround71Binaural)
+                              ? static_cast<int>(kSurroundChannels)
+                              : cfg.inputChannels;
+    const DWORD captureMask = (cfg.engineMode == AudioEngineMode::Surround71Binaural)
+                                  ? kChannelMask71 : kChannelMaskStereo;
+    WAVEFORMATEXTENSIBLE captureWfx{};
+    fillFloat32Wfx(captureWfx, captureCh, static_cast<int>(cfg.sampleRate), captureMask);
+
+    const DWORD captureFlags = (cfg.engineMode == AudioEngineMode::Surround71Binaural)
+        ? (AUDCLNT_STREAMFLAGS_LOOPBACK | AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM |
+           AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY)
+        : (AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM |
+           AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY);
+
+    // 200 ms capture buffer — drained every render period.
+    constexpr REFERENCE_TIME kCaptureBuf = 2000000;
+    hr = captureClient_->Initialize(AUDCLNT_SHAREMODE_SHARED, captureFlags,
+                                     kCaptureBuf, 0,
+                                     reinterpret_cast<WAVEFORMATEX*>(&captureWfx),
+                                     nullptr);
+    if (FAILED(hr)) {
+        std::fprintf(stderr, "[AudioEngine] Capture Initialize failed: 0x%08X\n",
+                     static_cast<unsigned>(hr));
+        close(); enumerator->Release(); return false;
+    }
+
+    hr = captureClient_->GetService(__uuidof(IAudioCaptureClient),
+                                     reinterpret_cast<void**>(&captureReader_));
+    if (FAILED(hr)) {
+        std::fprintf(stderr, "[AudioEngine] GetService(IAudioCaptureClient) failed: 0x%08X\n",
+                     static_cast<unsigned>(hr));
+        close(); enumerator->Release(); return false;
+    }
+
+    // ── Open render device ────────────────────────────────────────────────────
+    if (outputInfo) {
+        hr = enumerator->GetDevice(outputInfo->wasapiId.c_str(), &renderDevice_);
+    } else {
+        hr = enumerator->GetDefaultAudioEndpoint(eRender, eConsole, &renderDevice_);
+    }
+    enumerator->Release(); // no longer needed
+    if (FAILED(hr) || !renderDevice_) {
+        std::fprintf(stderr, "[AudioEngine] Open render device failed: 0x%08X\n",
+                     static_cast<unsigned>(hr));
+        close(); return false;
+    }
+
+    hr = renderDevice_->Activate(__uuidof(IAudioClient), CLSCTX_ALL, nullptr,
+                                  reinterpret_cast<void**>(&renderClient_));
+    if (FAILED(hr)) {
+        std::fprintf(stderr, "[AudioEngine] Activate render client failed: 0x%08X\n",
+                     static_cast<unsigned>(hr));
+        close(); return false;
+    }
+
+    REFERENCE_TIME defaultPeriod = 0, minPeriod = 0;
+    renderClient_->GetDevicePeriod(&defaultPeriod, &minPeriod);
+
+    // Desired buffer period from cfg.bufferSize.
+    const REFERENCE_TIME desiredPeriod = static_cast<REFERENCE_TIME>(
+        static_cast<double>(cfg.bufferSize) / cfg.sampleRate * 10000000.0);
+    const REFERENCE_TIME renderPeriod =
+        (desiredPeriod > minPeriod) ? desiredPeriod : minPeriod;
+
+    WAVEFORMATEXTENSIBLE renderWfx{};
+    fillFloat32Wfx(renderWfx, 2, static_cast<int>(cfg.sampleRate), kChannelMaskStereo);
+
+    renderEvent_ = CreateEvent(nullptr, FALSE, FALSE, nullptr);
+    if (!renderEvent_) {
+        std::fprintf(stderr, "[AudioEngine] CreateEvent failed\n");
+        close(); return false;
+    }
+
+    // Try exclusive mode when requested; fall back to shared mode.
+    renderExclusive_ = false;
+    if (cfg.exclusiveOutput) {
+        hr = renderClient_->Initialize(
+            AUDCLNT_SHAREMODE_EXCLUSIVE,
+            AUDCLNT_STREAMFLAGS_EVENTCALLBACK,
+            renderPeriod, renderPeriod,
+            reinterpret_cast<WAVEFORMATEX*>(&renderWfx), nullptr);
+        if (SUCCEEDED(hr)) {
+            renderExclusive_ = true;
+            SHT_LOG_INFO("AudioEngine", "Render: exclusive mode");
+        } else {
+            std::fprintf(stderr,
+                         "[AudioEngine] Exclusive render failed (0x%08X) — "
+                         "falling back to shared\n",
+                         static_cast<unsigned>(hr));
+        }
+    }
+
+    if (!renderExclusive_) {
+        hr = renderClient_->Initialize(
+            AUDCLNT_SHAREMODE_SHARED,
+            AUDCLNT_STREAMFLAGS_EVENTCALLBACK |
+            AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM |
+            AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY,
+            0, 0,
+            reinterpret_cast<WAVEFORMATEX*>(&renderWfx), nullptr);
+        if (FAILED(hr)) {
+            std::fprintf(stderr,
+                         "[AudioEngine] Render Initialize (shared) failed: 0x%08X\n",
+                         static_cast<unsigned>(hr));
+            close(); return false;
+        }
+    }
+
+    if (FAILED(renderClient_->SetEventHandle(renderEvent_))) {
+        std::fprintf(stderr, "[AudioEngine] SetEventHandle failed\n");
+        close(); return false;
+    }
+
+    if (FAILED(renderClient_->GetBufferSize(&renderBufferFrames_))) {
+        std::fprintf(stderr, "[AudioEngine] GetBufferSize failed\n");
+        close(); return false;
+    }
+
+    hr = renderClient_->GetService(__uuidof(IAudioRenderClient),
+                                   reinterpret_cast<void**>(&renderWriter_));
+    if (FAILED(hr)) {
+        std::fprintf(stderr, "[AudioEngine] GetService(IAudioRenderClient) failed: 0x%08X\n",
+                     static_cast<unsigned>(hr));
+        close(); return false;
+    }
+
+    // ── Store config ──────────────────────────────────────────────────────────
+    engineMode_    = cfg.engineMode;
     inputChannels_ = cfg.inputChannels;
-    sampleRate_ = cfg.sampleRate;
-    // Convert ms thresholds to sample counts using the configured sample rate.
+    sampleRate_    = cfg.sampleRate;
     lossTimeoutSamples_     = static_cast<uint64_t>(cfg.lossTimeoutMs     * cfg.sampleRate / 1000.0);
     returnToNeutralSamples_ = static_cast<uint64_t>(cfg.returnToNeutralMs * cfg.sampleRate / 1000.0);
-    // Reset slerp state whenever a new stream is opened.
     lastSeenGeneration_ = 0;
     staleSamples_       = 0;
-    smoothOrientation_  = Orientation{};
+    smoothOrientation_  = {};
+    ringWriteFrame_     = 0;
+    ringReadFrame_      = 0;
 
-    SHT_LOG_INFO("AudioEngine", "Stream opened  sr=" + std::to_string(static_cast<int>(cfg.sampleRate)) +
-                 "  buf=" + std::to_string(cfg.bufferSize) +
-                 "  mode=" + (cfg.engineMode == AudioEngineMode::StereoBinaural
-                                  ? "stereo-binaural" : "surround71-binaural"));
+    SHT_LOG_INFO("AudioEngine",
+        "Stream opened  sr=" + std::to_string(static_cast<int>(cfg.sampleRate)) +
+        "  buf=" + std::to_string(cfg.bufferSize) +
+        "  mode=" + (cfg.engineMode == AudioEngineMode::StereoBinaural
+                         ? "stereo-binaural" : "surround71-binaural") +
+        "  render_buf=" + std::to_string(renderBufferFrames_));
     return true;
 }
 
 bool AudioEngine::start() {
-    if (!stream_) return false;
-    dropoutCount_.store(0, std::memory_order_relaxed); // reset on each start
-    PaError err = Pa_StartStream(stream_);
-    if (err != paNoError) {
-        SHT_LOG_ERROR("AudioEngine", std::string("Pa_StartStream failed: ") + Pa_GetErrorText(err));
+    if (!captureClient_ || !renderClient_) return false;
+    dropoutCount_.store(0, std::memory_order_relaxed);
+
+    if (FAILED(captureClient_->Start())) {
+        SHT_LOG_ERROR("AudioEngine", "Capture Start failed");
         return false;
     }
+    if (FAILED(renderClient_->Start())) {
+        captureClient_->Stop();
+        SHT_LOG_ERROR("AudioEngine", "Render Start failed");
+        return false;
+    }
+
     running_.store(true, std::memory_order_release);
+    thread_ = std::thread([this] { audioThread(); });
     SHT_LOG_INFO("AudioEngine", "Stream started");
     return true;
 }
 
 void AudioEngine::stop() {
-    if (!stream_) return;
-    running_.store(false, std::memory_order_release);
-    Pa_StopStream(stream_);
+    if (!running_.exchange(false, std::memory_order_release)) return;
+    if (renderEvent_) SetEvent(renderEvent_); // wake sleeping thread
+    if (thread_.joinable()) thread_.join();
+    if (captureClient_) captureClient_->Stop();
+    if (renderClient_)  renderClient_->Stop();
 }
 
 void AudioEngine::close() {
-    if (!stream_) return;
-    Pa_CloseStream(stream_);
-    stream_ = nullptr;
+    stop(); // idempotent — safe to call multiple times
+    if (renderWriter_)  { renderWriter_->Release();  renderWriter_  = nullptr; }
+    if (renderClient_)  { renderClient_->Release();  renderClient_  = nullptr; }
+    if (renderDevice_)  { renderDevice_->Release();  renderDevice_  = nullptr; }
+    if (renderEvent_)   { CloseHandle(renderEvent_); renderEvent_   = nullptr; }
+    if (captureReader_) { captureReader_->Release(); captureReader_ = nullptr; }
+    if (captureClient_) { captureClient_->Release(); captureClient_ = nullptr; }
+    if (captureDevice_) { captureDevice_->Release(); captureDevice_ = nullptr; }
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// PortAudio callback trampoline
+// Audio thread helpers
 // ─────────────────────────────────────────────────────────────────────────────
-int AudioEngine::paCallback(const void* inputBuffer, void* outputBuffer,
-                             unsigned long framesPerBuffer,
-                             const PaStreamCallbackTimeInfo* /*timeInfo*/,
-                             PaStreamCallbackFlags statusFlags,
-                             void* userData) {
-    auto* engine = static_cast<AudioEngine*>(userData);
-    return engine->onAudio(static_cast<const float*>(inputBuffer),
-                            static_cast<float*>(outputBuffer),
-                            framesPerBuffer,
-                            statusFlags);
+
+void AudioEngine::drainCapture() {
+    UINT32 packetSize = 0;
+    while (SUCCEEDED(captureReader_->GetNextPacketSize(&packetSize)) && packetSize > 0) {
+        BYTE*  data      = nullptr;
+        UINT32 numFrames = 0;
+        DWORD  flags     = 0;
+
+        if (FAILED(captureReader_->GetBuffer(&data, &numFrames, &flags, nullptr, nullptr)))
+            break;
+
+        const auto* src = reinterpret_cast<const float*>(data);
+        const int   ch  = (engineMode_ == AudioEngineMode::Surround71Binaural)
+                              ? static_cast<int>(kSurroundChannels) : inputChannels_;
+
+        for (UINT32 f = 0; f < numFrames; ++f) {
+            const std::size_t wi = (ringWriteFrame_ % kRingFrames) * kSurroundChannels;
+            if (flags & AUDCLNT_BUFFERFLAGS_SILENT) {
+                std::memset(&captureRing_[wi], 0, kSurroundChannels * sizeof(float));
+            } else if (engineMode_ == AudioEngineMode::Surround71Binaural) {
+                for (int c = 0; c < ch; ++c)
+                    captureRing_[wi + c] = src[f * ch + c];
+            } else {
+                // Mono/stereo: zero-pad to 8ch
+                std::memset(&captureRing_[wi], 0, kSurroundChannels * sizeof(float));
+                captureRing_[wi + 0] = (ch == 1) ? src[f] : src[f * 2 + 0];
+                captureRing_[wi + 1] = (ch == 1) ? src[f] : src[f * 2 + 1];
+            }
+            ++ringWriteFrame_;
+        }
+        captureReader_->ReleaseBuffer(numFrames);
+    }
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Real-time callback — NO allocation, NO locking, NO blocking
-// ─────────────────────────────────────────────────────────────────────────────
-int AudioEngine::onAudio(const float* input, float* output, unsigned long frames,
-                          PaStreamCallbackFlags statusFlags) {
-    // Count output underflows for diagnostics.
-    if (statusFlags & paOutputUnderflow) {
-        dropoutCount_.fetch_add(1, std::memory_order_relaxed);
-    }
-
-    if (!output) {
-        return paAbort;
-    }
+void AudioEngine::processBlock(std::size_t frames, float* output) {
+    callbackTimer_.reset();
 
     if (frames > kMaxBlockSize) {
         std::memset(output, 0, frames * 2 * sizeof(float));
-        return paAbort;
+        return;
     }
 
-    if (!input) {
-        std::memset(output, 0, frames * 2 * sizeof(float));
-        return paContinue;
-    }
-
-    callbackTimer_.reset();
-
-    // Bypass: pass input directly to output without any DSP processing.
-    if (bypass_.load(std::memory_order_acquire)) {
-        if (engineMode_ == AudioEngineMode::StereoBinaural) {
-            if (inputChannels_ == 1) {
-                for (unsigned long i = 0; i < frames; ++i) {
-                    output[i * 2 + 0] = input[i];
-                    output[i * 2 + 1] = input[i];
-                }
-            } else {
-                std::memcpy(output, input, frames * 2 * sizeof(float));
-            }
-        } else {
-            // For surround input, output the front-left / front-right pair (ch0+ch1).
-            for (unsigned long i = 0; i < frames; ++i) {
-                output[i * 2 + 0] = input[i * kSurroundChannels + 0];
-                output[i * 2 + 1] = input[i * kSurroundChannels + 1];
-            }
-        }
-        lastCallbackMs_.store(callbackTimer_.elapsedMs(), std::memory_order_relaxed);
-        return paContinue;
-    }
-
-    // 1. Read latest orientation from tracker (lock-free atomic read).
-    //    If the generation counter has not changed since the last callback,
-    //    the tracker is silent — accumulate stale samples and slerp back to
-    //    (0,0,0) once the loss timeout has elapsed.
+    // ── Read orientation (lock-free) ──────────────────────────────────────────
     Orientation orientation;
     if (tracker_) {
         const uint32_t gen = tracker_->lastPacketGeneration();
         if (gen != lastSeenGeneration_) {
-            // New packet arrived — reset staleness and adopt raw orientation.
             lastSeenGeneration_ = gen;
             staleSamples_       = 0;
             smoothOrientation_  = tracker_->getOrientation();
         } else {
-            // No new packet: advance stale counter.
             staleSamples_ += frames;
             if (staleSamples_ > lossTimeoutSamples_ && returnToNeutralSamples_ > 0) {
-                // How far into the return-to-neutral window are we?
-                const uint64_t decaySamples = staleSamples_ - lossTimeoutSamples_;
-                const float alpha = static_cast<float>(decaySamples) /
-                                    static_cast<float>(returnToNeutralSamples_);
-                const float decay = 1.0f - (alpha < 1.0f ? alpha : 1.0f);
-                // Linear lerp toward (0,0,0).
-                smoothOrientation_.yaw   *= decay;
-                smoothOrientation_.pitch *= decay;
-                smoothOrientation_.roll  *= decay;
+                const uint64_t decay = staleSamples_ - lossTimeoutSamples_;
+                const float alpha    = static_cast<float>(decay) /
+                                       static_cast<float>(returnToNeutralSamples_);
+                const float t = 1.0f - (alpha < 1.0f ? alpha : 1.0f);
+                smoothOrientation_.yaw   *= t;
+                smoothOrientation_.pitch *= t;
+                smoothOrientation_.roll  *= t;
             }
         }
         orientation = smoothOrientation_;
     }
-    // StereoBinaural without an attached tracker uses identity orientation (head-locked).
 
-    // 2. Prepare the input buffer passed to Ambisonics.
-    const float* processInput = input;
-    if (engineMode_ == AudioEngineMode::StereoBinaural) {
-        // Zero-pad mono/stereo to 8-channel interleaved: ch0=FrontLeft, ch1=FrontRight, rest=0.
-        for (unsigned long i = 0; i < frames; ++i) {
-            const float leftSample  = inputChannels_ == 1 ? input[i] : input[i * 2 + 0];
-            const float rightSample = inputChannels_ == 1 ? input[i] : input[i * 2 + 1];
-            expandedInput_[i * kSurroundChannels + 0] = leftSample;
-            expandedInput_[i * kSurroundChannels + 1] = rightSample;
-            for (std::size_t ch = 2; ch < kSurroundChannels; ++ch)
-                expandedInput_[i * kSurroundChannels + ch] = 0.0f;
+    if (bypass_.load(std::memory_order_acquire)) {
+        // Bypass: output front-left/front-right from ring (no DSP).
+        for (std::size_t f = 0; f < frames; ++f) {
+            float l = 0.0f, r = 0.0f;
+            if (ringReadFrame_ < ringWriteFrame_) {
+                const std::size_t ri = (ringReadFrame_ % kRingFrames) * kSurroundChannels;
+                l = captureRing_[ri + 0];
+                r = captureRing_[ri + 1];
+                ++ringReadFrame_;
+            }
+            output[f * 2 + 0] = l;
+            output[f * 2 + 1] = r;
         }
-        processInput = expandedInput_;
+        lastCallbackMs_.store(callbackTimer_.elapsedMs(), std::memory_order_relaxed);
+        return;
     }
 
-    // 3. Encode → B-format and rotate by listener orientation.
-    ambisonics_.process(processInput, static_cast<std::size_t>(frames), orientation, bformat_);
-
-    // 4. Binaural rendering: B-format → stereo.
-    renderer_.process(bformat_, static_cast<std::size_t>(frames), outLeft_, outRight_);
-
-    // 5. Write interleaved stereo output.
-    for (unsigned long i = 0; i < frames; ++i) {
-        output[i * 2 + 0] = outLeft_[i];
-        output[i * 2 + 1] = outRight_[i];
+    // ── Consume from ring buffer into expandedInput_ (always 8ch) ────────────
+    for (std::size_t f = 0; f < frames; ++f) {
+        const std::size_t ri = (ringReadFrame_ % kRingFrames) * kSurroundChannels;
+        if (ringReadFrame_ < ringWriteFrame_) {
+            for (std::size_t ch = 0; ch < kSurroundChannels; ++ch)
+                expandedInput_[f * kSurroundChannels + ch] = captureRing_[ri + ch];
+            ++ringReadFrame_;
+        } else {
+            // Underrun — output silence and count the dropout.
+            dropoutCount_.fetch_add(1, std::memory_order_relaxed);
+            for (std::size_t ch = 0; ch < kSurroundChannels; ++ch)
+                expandedInput_[f * kSurroundChannels + ch] = 0.0f;
+        }
     }
 
-    // Diagnostics.
+    // ── Encode → B-format → binaural stereo ──────────────────────────────────
+    ambisonics_.process(expandedInput_, frames, orientation, bformat_);
+    renderer_.process(bformat_, frames, outLeft_, outRight_);
+
+    for (std::size_t f = 0; f < frames; ++f) {
+        output[f * 2 + 0] = outLeft_[f];
+        output[f * 2 + 1] = outRight_[f];
+    }
+
     lastCallbackMs_.store(callbackTimer_.elapsedMs(), std::memory_order_relaxed);
+}
 
-    return paContinue;
+void AudioEngine::audioThread() {
+    CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+
+    // Raise thread priority via MMCSS for minimum latency.
+    DWORD taskIndex    = 0;
+    HANDLE mmcssHandle = AvSetMmThreadCharacteristicsW(L"Pro Audio", &taskIndex);
+
+    while (running_.load(std::memory_order_acquire)) {
+        const DWORD wait = WaitForSingleObjectEx(renderEvent_, 200, FALSE);
+
+        if (!running_.load(std::memory_order_acquire)) break;
+        if (wait == WAIT_TIMEOUT) continue;
+        if (wait != WAIT_OBJECT_0) {
+            dropoutCount_.fetch_add(1, std::memory_order_relaxed);
+            continue;
+        }
+
+        drainCapture();
+
+        UINT32 framesNeeded = renderBufferFrames_;
+        if (!renderExclusive_) {
+            UINT32 padding = 0;
+            if (FAILED(renderClient_->GetCurrentPadding(&padding))) continue;
+            framesNeeded = renderBufferFrames_ - padding;
+        }
+        if (framesNeeded == 0) continue;
+
+        BYTE* renderData = nullptr;
+        if (FAILED(renderWriter_->GetBuffer(framesNeeded, &renderData))) {
+            dropoutCount_.fetch_add(1, std::memory_order_relaxed);
+            continue;
+        }
+
+        processBlock(framesNeeded, reinterpret_cast<float*>(renderData));
+        renderWriter_->ReleaseBuffer(framesNeeded, 0);
+    }
+
+    if (mmcssHandle) AvRevertMmThreadCharacteristics(mmcssHandle);
+    CoUninitialize();
 }
 
 } // namespace sht
+
+#else // ── Non-Windows stub ──────────────────────────────────────────────────
+
+namespace sht {
+
+AudioEngine::~AudioEngine() { stop(); close(); }
+void AudioEngine::setHRTF(const HRTFLoader& loader) { renderer_.setHRTF(loader); }
+bool AudioEngine::open(const AudioConfig&, const DeviceManager&) {
+    std::fprintf(stderr, "[AudioEngine] WASAPI backend requires Windows\n");
+    return false;
+}
+bool AudioEngine::start() { return false; }
+void AudioEngine::stop()  { running_.store(false, std::memory_order_release); }
+void AudioEngine::close() {}
+
+} // namespace sht
+
+#endif

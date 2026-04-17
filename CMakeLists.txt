@@ -49,31 +49,7 @@ endif()
 # Accept any Eigen3 version provided by the system/vcpkg (vcpkg installed Eigen 5+)
 find_package(Eigen3 REQUIRED NO_MODULE)
 
-# PortAudio
-find_package(portaudio CONFIG QUIET)
-if(portaudio_FOUND)
-    message(STATUS "PortAudio found via CMake config")
-else()
-    find_package(PkgConfig QUIET)
-    if(PkgConfig_FOUND)
-        pkg_check_modules(PORTAUDIO QUIET portaudio-2.0)
-    endif()
-    if(NOT PORTAUDIO_FOUND)
-        find_path(PORTAUDIO_INCLUDE_DIR portaudio.h)
-        find_library(PORTAUDIO_LIBRARY NAMES portaudio portaudio_x64)
-        if(PORTAUDIO_INCLUDE_DIR AND PORTAUDIO_LIBRARY)
-            set(PORTAUDIO_FOUND TRUE)
-            add_library(portaudio UNKNOWN IMPORTED)
-            set_target_properties(portaudio PROPERTIES
-                IMPORTED_LOCATION "${PORTAUDIO_LIBRARY}"
-                INTERFACE_INCLUDE_DIRECTORIES "${PORTAUDIO_INCLUDE_DIR}"
-            )
-        endif()
-    endif()
-    if(NOT PORTAUDIO_FOUND)
-        message(FATAL_ERROR "PortAudio not found. Install portaudio19-dev (apt), portaudio (brew), or via vcpkg.")
-    endif()
-endif()
+# PortAudio removed — SHT uses native WASAPI on Windows.
 
 # nlohmann/json (header-only, for config parsing)
 find_package(nlohmann_json 3.2.0 QUIET)
@@ -161,7 +137,7 @@ set(SHT_SOURCES
     src/audio/Ambisonics.cpp
     src/audio/BinauralRenderer.cpp
     src/audio/DeviceManager.cpp
-    src/audio/PortAudioContext.cpp
+    src/audio/WASAPIContext.cpp
     src/dsp/Convolution.cpp
     src/dsp/SpatialMath.cpp
     src/hrtf/HRTFLoader.cpp
@@ -198,8 +174,6 @@ target_link_libraries(sht_lib
     PUBLIC
         Eigen3::Eigen
         nlohmann_json::nlohmann_json
-    PRIVATE
-        portaudio
 )
 
 if(FFTW3_LIBRARY)
@@ -208,7 +182,7 @@ endif()
 
 # Platform sockets
 if(WIN32)
-    target_link_libraries(sht_lib PUBLIC ws2_32 setupapi)
+    target_link_libraries(sht_lib PUBLIC ws2_32 setupapi mmdevapi ole32 uuid avrt)
 endif()
 
 # Compiler warnings and optimizations
@@ -284,7 +258,6 @@ qt_add_qml_module(sht
 target_link_libraries(sht
     PRIVATE
         sht_lib
-        portaudio
         Qt6::Core
         Qt6::Gui
         Qt6::Quick
@@ -317,7 +290,6 @@ add_executable(orientation_tests tests/orientation_tests.cpp)
 target_link_libraries(orientation_tests
     PRIVATE
         sht_lib
-        portaudio
 )
 
 add_test(NAME orientation_tests COMMAND orientation_tests)
@@ -326,7 +298,6 @@ add_executable(startup_tests tests/startup_tests.cpp)
 target_link_libraries(startup_tests
     PRIVATE
         sht_lib
-        portaudio
 )
 add_test(NAME startup_tests COMMAND startup_tests)
 
@@ -334,7 +305,6 @@ add_executable(pipeline_tests tests/pipeline_tests.cpp)
 target_link_libraries(pipeline_tests
     PRIVATE
         sht_lib
-        portaudio
 )
 add_test(NAME pipeline_tests COMMAND pipeline_tests)
 

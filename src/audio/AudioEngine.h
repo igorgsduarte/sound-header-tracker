@@ -7,21 +7,25 @@
 #include "util/Orientation.h"
 #include "util/Timer.h"
 
-#include <portaudio.h>
-#ifdef _WIN32
-#include <pa_win_wasapi.h>
-#endif
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <thread>
+
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#include <audioclient.h>
+#include <mmdeviceapi.h>
+#endif
 
 namespace sht {
 
 // Selects the audio processing path used by AudioEngine.
 enum class AudioEngineMode {
-    // 7.1 surround input → B-format Ambisonics → binaural stereo (Games).
+    // 7.1 surround loopback from "SHT Virtual Input" → B-format → binaural stereo (Games).
     Surround71Binaural,
-    // Mono/stereo input → zero-padded Ambisonics → binaural stereo (Music).
+    // Mono/stereo capture from a physical device → binaural stereo (Music).
     // Head-locked by default; attach a tracker to enable world-locked mode.
     StereoBinaural,
 };
@@ -35,9 +39,7 @@ struct AudioConfig {
     int             outputChannels  = 2;
     std::string     hrtfPath;
     AudioEngineMode engineMode      = AudioEngineMode::Surround71Binaural;
-    // When true, the output device is opened in WASAPI exclusive mode on Windows.
-    // This prevents Windows from routing any other audio to the headphones,
-    // ensuring they receive only the spatially processed output from this app.
+    // When true, attempt WASAPI exclusive mode for the output device.
     bool            exclusiveOutput = false;
     // Tracker-loss detection: after this many ms of silence the engine begins
     // slewing the orientation back to (0,0,0).
@@ -47,16 +49,19 @@ struct AudioConfig {
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Main real-time audio engine.
+// Main real-time audio engine — WASAPI backend (Windows only).
 //
-// Callback rules (enforced):
+// Audio thread rules (enforced):
 //   - No dynamic memory allocation
 //   - No mutex locks
 //   - No blocking I/O
 //
-// Reads the latest orientation from the attached tracker (lock-free atomic read),
-// encodes + rotates the 7.1 B-format field, applies binaural rendering,
-// and writes stereo output.
+// Games mode: loopback-captures "SHT Virtual Input" (8ch WASAPI render endpoint),
+// encodes to B-format Ambisonics, applies head rotation, binaural renders to
+// the user-selected physical output device (headphones, BT, etc.).
+//
+// Music mode: captures from a physical eCapture device, zero-pads to 8ch,
+// applies the same DSP chain.
 // ─────────────────────────────────────────────────────────────────────────────
 class AudioEngine {
 public:
@@ -66,10 +71,10 @@ public:
     // Must be called before open().
     void setHRTF(const HRTFLoader& loader);
 
-    // Attach tracking (orientation is read from here in the callback).
+    // Attach tracking (orientation is read lock-free in the audio thread).
     void setTracker(OpenTrackUDP* tracker) noexcept { tracker_ = tracker; }
 
-    // Bypass: when true the callback copies input to output unprocessed.
+    // Bypass: when true the audio thread copies capture to output unprocessed.
     // Safe to call from any thread — uses an atomic store.
     void setBypass(bool bypass) noexcept {
         bypass_.store(bypass, std::memory_order_release);
@@ -78,73 +83,80 @@ public:
         return bypass_.load(std::memory_order_acquire);
     }
 
-    bool open(const AudioConfig& cfg);
+    // dm is used to resolve device indices to WASAPI endpoint IDs.
+    bool open(const AudioConfig& cfg, const DeviceManager& dm);
     bool start();
     void stop();
     void close();
 
     [[nodiscard]] bool isRunning() const noexcept { return running_.load(); }
 
-    // Diagnostics: last callback duration (ms).
+    // Diagnostics: last audio-thread processing duration (ms).
     [[nodiscard]] double lastCallbackMs() const noexcept {
         return lastCallbackMs_.load(std::memory_order_relaxed);
     }
 
-    // Diagnostics: cumulative count of output-underflow callbacks since start().
+    // Diagnostics: cumulative count of render-buffer underruns since start().
     [[nodiscard]] uint64_t dropoutCount() const noexcept {
         return dropoutCount_.load(std::memory_order_relaxed);
     }
 
 private:
-    // PortAudio static callback trampoline.
-    static int paCallback(const void* inputBuffer, void* outputBuffer,
-                          unsigned long framesPerBuffer,
-                          const PaStreamCallbackTimeInfo* timeInfo,
-                          PaStreamCallbackFlags statusFlags,
-                          void* userData);
+    void audioThread();
+    void drainCapture();
+    void processBlock(std::size_t frames, float* output);
 
-    int onAudio(const float* input, float* output, unsigned long frames,
-                PaStreamCallbackFlags statusFlags);
+#ifdef _WIN32
+    IMMDevice*           captureDevice_{nullptr};
+    IAudioClient*        captureClient_{nullptr};
+    IAudioCaptureClient* captureReader_{nullptr};
 
-    PaStream*       stream_{nullptr};
-    OpenTrackUDP*   tracker_{nullptr};
+    IMMDevice*           renderDevice_{nullptr};
+    IAudioClient*        renderClient_{nullptr};
+    IAudioRenderClient*  renderWriter_{nullptr};
+
+    HANDLE renderEvent_{nullptr};
+    bool   renderExclusive_{false};
+    UINT32 renderBufferFrames_{0};
+#endif
+
+    std::thread       thread_;
     std::atomic<bool> running_{false};
     std::atomic<bool> bypass_{false};
 
-    // Output stream parameters stored as a member so that any
-    // hostApiSpecificStreamInfo pointer remains valid until Pa_CloseStream.
-    PaStreamParameters outParams_{};
-#ifdef _WIN32
-    PaWasapiStreamInfo wasapiOutInfo_{};
-#endif
-
-    // Pre-allocated DSP objects (no allocation in callback)
-    Ambisonics      ambisonics_;
+    // Pre-allocated DSP objects (no heap allocation in audio thread)
+    Ambisonics       ambisonics_;
     BinauralRenderer renderer_;
 
     // Pre-allocated scratch buffers
     float bformat_[kAmbiChannels][kMaxBlockSize]{};
     float outLeft_ [kMaxBlockSize]{};
     float outRight_[kMaxBlockSize]{};
-    // Expansion buffer for StereoBinaural mode: mono/stereo input zero-padded to 7.1
+    // Always 8ch interleaved; used for both Surround71 (direct) and Stereo (zero-padded)
     float expandedInput_[kMaxBlockSize * kSurroundChannels]{};
 
-    // Tracking-loss slerp state (all RT-safe: only accessed from the audio callback).
-    // Smooth return to (0,0,0) after the tracker has been silent for lossTimeoutMs_.
-    uint32_t    lastSeenGeneration_{0};   // last OpenTrack generation counter seen
-    uint64_t    staleSamples_{0};         // samples elapsed with no new packet
-    Orientation smoothOrientation_{};     // current lerp target (decays toward identity)
+    // Capture ring buffer: float32 8ch interleaved, written by drainCapture(),
+    // consumed by processBlock(). Sized to hold ~170 ms of 8ch audio @ 48 kHz.
+    static constexpr std::size_t kRingFrames = 8192;
+    float captureRing_[kRingFrames * kSurroundChannels]{};
+    std::size_t ringWriteFrame_{0};
+    std::size_t ringReadFrame_{0};
+
+    // Tracking-loss slerp state (audio-thread only — no locking needed).
+    OpenTrackUDP* tracker_{nullptr};
+    uint32_t      lastSeenGeneration_{0};
+    uint64_t      staleSamples_{0};
+    Orientation   smoothOrientation_{};
+
+    AudioEngineMode engineMode_{AudioEngineMode::Surround71Binaural};
+    int             inputChannels_{8};
+    double          sampleRate_{48000.0};
+    uint64_t        lossTimeoutSamples_{24000};    // 500 ms @ 48 kHz
+    uint64_t        returnToNeutralSamples_{72000}; // 1500 ms @ 48 kHz
 
     std::atomic<double>   lastCallbackMs_{0.0};
     std::atomic<uint64_t> dropoutCount_{0};
     Timer                 callbackTimer_;
-    AudioEngineMode       engineMode_{AudioEngineMode::Surround71Binaural};
-    int                   inputChannels_{2};
-    double                sampleRate_{48000.0};
-    // Tracker-loss detection thresholds (samples).
-    // Default: 500 ms timeout → 1500 ms return-to-neutral at 48 kHz.
-    uint64_t              lossTimeoutSamples_{24000};    // 500 ms @ 48 kHz
-    uint64_t              returnToNeutralSamples_{72000};// 1500 ms @ 48 kHz
 };
 
 } // namespace sht

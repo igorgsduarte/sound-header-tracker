@@ -29,7 +29,7 @@ void loadHRTFMusic(const std::string& hrtfPath, HRTFLoader& hrtf) {
 
 } // namespace
 
-bool MusicModePipeline::prepare(const AppProfile& profile, DeviceManager& /*devMgr*/) {
+bool MusicModePipeline::prepare(const AppProfile& profile, DeviceManager& devMgr) {
     profile_  = profile;
     prepared_ = false;
 
@@ -60,7 +60,7 @@ bool MusicModePipeline::prepare(const AppProfile& profile, DeviceManager& /*devM
     audioCfg.exclusiveOutput = profile.audio.exclusiveOutput;
     audioCfg.engineMode     = AudioEngineMode::StereoBinaural;
 
-    if (!engine_.open(audioCfg)) {
+    if (!engine_.open(audioCfg, devMgr)) {
         SHT_LOG_ERROR("MusicPipeline", "Failed to open audio stream");
         tracker_->stop();
         return false;

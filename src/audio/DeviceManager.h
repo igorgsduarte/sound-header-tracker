@@ -3,6 +3,10 @@
 #include <cstdint>
 #include <vector>
 
+#ifdef _WIN32
+#include <string>   // std::wstring
+#endif
+
 namespace sht {
 
 struct AudioDeviceInfo {
@@ -13,6 +17,10 @@ struct AudioDeviceInfo {
     double      defaultSampleRate;
     bool        supportsASIO;
     bool        supportsExclusive;
+#ifdef _WIN32
+    std::wstring wasapiId;          // IMMDevice endpoint ID string
+    bool         isRenderEndpoint;  // true = eRender, false = eCapture
+#endif
 };
 
 struct AudioStreamRequest {
@@ -40,13 +48,13 @@ struct DeviceValidationReport {
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Lists and selects audio devices using PortAudio.
+// Lists and selects audio devices using WASAPI (Windows) or a platform stub.
 // ─────────────────────────────────────────────────────────────────────────────
 class DeviceManager {
 public:
     DeviceManager() = default;
 
-    // Enumerate devices. PortAudio must already be initialised.
+    // Enumerate devices. WASAPIContext must already be initialised.
     bool refresh();
 
     // Return all devices.
@@ -66,11 +74,13 @@ public:
     // Returns the device index, or -1 if not found.
     // When requireOutput is true only devices with maxOutputChannels > 0 are considered;
     // when requireInput is true only devices with maxInputChannels > 0 are considered.
+    // For "SHT Virtual Input" (render endpoint used for loopback), requireInput is NOT set;
+    // the caller should use findByName("SHT Virtual Input") without flags.
     [[nodiscard]] int findByName(const std::string& pattern,
                                  bool requireInput  = false,
                                  bool requireOutput = false) const noexcept;
 
-    // Return a pointer to the device with the given PortAudio index, or nullptr
+    // Return a pointer to the device with the given index, or nullptr
     // if no such device exists in the current enumeration.
     [[nodiscard]] const AudioDeviceInfo* findDevice(int index) const noexcept;
 

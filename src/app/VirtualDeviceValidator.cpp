@@ -27,21 +27,15 @@ ValidationIssue makeVdIssue(std::string code,
 
 } // namespace
 
-// Known virtual audio cable product name fragments (case-sensitive, substring match).
-// SHT's own driver takes priority; third-party cables remain as fallbacks.
-static constexpr const char* kVirtualPatterns[] = {
-    "SHT Virtual Input",   // SHTVirtualAudio.sys — preferred (bundled driver)
+// SHT Virtual Audio driver endpoint name fragments (case-sensitive, substring match).
+// Only the bundled SHT driver is recognised — third-party cables are no longer supported.
+static constexpr const char* kSHTVirtualPatterns[] = {
+    "SHT Virtual Input",   // SHTVirtualAudio.sys render endpoint (loopback capture)
     "SHT Virtual",         // any other SHT virtual endpoint
-    "VB-Audio",
-    "CABLE Input",
-    "CABLE Output",
-    "Virtual Audio Cable",
-    "Voicemeeter",
-    "BlackHole",
 };
 
 bool VirtualDeviceValidator::isVirtualByName(const std::string& name) noexcept {
-    for (const auto* pat : kVirtualPatterns) {
+    for (const auto* pat : kSHTVirtualPatterns) {
         if (name.find(pat) != std::string::npos)
             return true;
     }
@@ -51,7 +45,13 @@ bool VirtualDeviceValidator::isVirtualByName(const std::string& name) noexcept {
 const AudioDeviceInfo* VirtualDeviceValidator::findVirtualDevice(
     const DeviceManager& deviceManager) const {
     for (const auto& d : deviceManager.devices()) {
-        if (d.maxInputChannels >= kRequiredChannels && isVirtualByName(d.name))
+#ifdef _WIN32
+        // "SHT Virtual Input" is a render endpoint — check maxOutputChannels for loopback.
+        const int effectiveCh = d.isRenderEndpoint ? d.maxOutputChannels : d.maxInputChannels;
+#else
+        const int effectiveCh = d.maxInputChannels;
+#endif
+        if (effectiveCh >= kRequiredChannels && isVirtualByName(d.name))
             return &d;
     }
     return nullptr;
@@ -84,28 +84,32 @@ ValidationReport VirtualDeviceValidator::validate(const DeviceManager& deviceMan
 
         report.add(makeVdIssue(
             "vd.not-found",
-            "No virtual audio cable detected.",
-            "Games mode requires an 8-channel virtual input device to intercept "
-            "the game's 7.1 output.  None of the recognised patterns ("
-            "SHT Virtual Input, VB-Audio, CABLE Input, Virtual Audio Cable, Voicemeeter, BlackHole) "
-            "were found in the device list.",
-            "Run the SHT installer to install the bundled SHT Virtual Audio driver, "
-            "or install VB-Audio Virtual Cable (Windows) / BlackHole 16ch (macOS) "
-            "and set the game's audio output to that device.",
+            "SHT Virtual Audio driver not detected.",
+            "Games mode requires the SHT Virtual Input device (8-channel render endpoint) "
+            "to be present in the WASAPI device list.  It was not found.",
+            "Run the SHT installer to install the bundled SHT Virtual Audio driver "
+            "(shtvaudio.sys).  The installer creates 'SHT Virtual Input' and "
+            "'SHT Binaural Out' endpoints automatically.",
             ValidationStatus::Failed, ValidationSeverity::Error));
         return report;
     }
 
     // ── Channel count ─────────────────────────────────────────────────────────
-    if (virtualDev->maxInputChannels < kRequiredChannels) {
+#ifdef _WIN32
+    const int effectiveCh = virtualDev->isRenderEndpoint
+                                ? virtualDev->maxOutputChannels
+                                : virtualDev->maxInputChannels;
+#else
+    const int effectiveCh = virtualDev->maxInputChannels;
+#endif
+    if (effectiveCh < kRequiredChannels) {
         report.add(makeVdIssue(
             "vd.insufficient-channels",
-            "Virtual device found but has fewer than 8 input channels.",
+            "SHT Virtual Input found but reports fewer than 8 channels.",
             "Device '" + virtualDev->name + "' reports " +
-                std::to_string(virtualDev->maxInputChannels) + " input channels; " +
+                std::to_string(effectiveCh) + " channels; " +
                 std::to_string(kRequiredChannels) + " are required for 7.1 Games mode.",
-            "Use a virtual cable variant that supports 8 channels "
-            "(e.g. BlackHole 16ch or VB-Audio Hi-Fi Cable).",
+            "Reinstall the SHT Virtual Audio driver to restore the correct 8-channel format.",
             ValidationStatus::Failed, ValidationSeverity::Error));
         return report;
     }
@@ -118,10 +122,10 @@ ValidationReport VirtualDeviceValidator::validate(const DeviceManager& deviceMan
             if (d.index == configuredInputIndex) {
                 report.add(makeVdIssue(
                     "vd.selection-mismatch",
-                    "A virtual audio cable is present but is not the selected input.",
+                    "SHT Virtual Input is present but is not the selected input.",
                     "Virtual device: '" + virtualDev->name +
                         "', selected: '" + d.name + "'.",
-                    "Switch the input device to the virtual cable to capture game audio.",
+                    "Switch the input device to 'SHT Virtual Input' to capture game audio.",
                     ValidationStatus::Warning, ValidationSeverity::Warning));
                 break;
             }
@@ -132,9 +136,9 @@ ValidationReport VirtualDeviceValidator::validate(const DeviceManager& deviceMan
         // All good — add a passing entry so the GUI can show a green tick.
         report.add(makeVdIssue(
             "vd.ok",
-            "Virtual audio cable detected and ready.",
+            "SHT Virtual Input detected and ready.",
             "Device: '" + virtualDev->name + "' (" +
-                std::to_string(virtualDev->maxInputChannels) + " ch).",
+                std::to_string(effectiveCh) + " ch).",
             "",
             ValidationStatus::Passed, ValidationSeverity::Info));
     }

@@ -24,7 +24,7 @@ AppController::AppController(AppStateMachine& stateMachine,
 
 AppController::~AppController() {
     stopPipeline();
-    portAudio_.terminate();
+    wasapi_.terminate();
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -32,9 +32,9 @@ AppController::~AppController() {
 // ─────────────────────────────────────────────────────────────────────────────
 
 bool AppController::initialise() {
-    if (!portAudio_.initialize()) {
-        std::fprintf(stderr, "[AppController] PortAudio init failed: %s\n",
-                     portAudio_.lastError().c_str());
+    if (!wasapi_.initialize()) {
+        std::fprintf(stderr, "[AppController] WASAPI init failed: %s\n",
+                     wasapi_.lastError().c_str());
         return false;
     }
     if (!deviceMgr_.refresh()) {
@@ -345,9 +345,8 @@ bool AppController::autoSelectVirtualDevices() {
     bool changed = false;
 
     // "SHT Virtual Input" is a WaveRT render endpoint — games write to it and
-    // SHT captures via WASAPI loopback.  PortAudio exposes it as an output
-    // device (maxOutputChannels > 0).  We look for it among all devices without
-    // filtering by input channels so WASAPI loopback can be used later.
+    // SHT captures via WASAPI loopback. Search without channel filter since it
+    // is a render (output) endpoint.
     if (config_.engine.inputDevice < 0) {
         const int idx = deviceMgr_.findByName("SHT Virtual Input");
         if (idx >= 0) {
@@ -357,42 +356,15 @@ bool AppController::autoSelectVirtualDevices() {
                          idx);
             changed = true;
         } else {
-            // Fallback to common third-party virtual cables.
-            const int vbIdx = deviceMgr_.findByName("HiFi Cable");
-            const int vmIdx = vbIdx >= 0 ? vbIdx : deviceMgr_.findByName("CABLE Input");
-            const int bhIdx = (vbIdx < 0 && vmIdx < 0) ? deviceMgr_.findByName("BlackHole") : -1;
-            const int fallback = (vbIdx >= 0) ? vbIdx : (vmIdx >= 0 ? vmIdx : bhIdx);
-            if (fallback >= 0) {
-                config_.engine.inputDevice = fallback;
-                std::fprintf(stdout,
-                             "[AppController] SHT driver absent — auto-selected third-party "
-                             "virtual cable as input (index %d)\n", fallback);
-                changed = true;
-            } else {
-                std::fprintf(stderr,
-                             "[AppController] No virtual audio cable detected. "
-                             "Install VB-Audio Hi-Fi Cable (Windows) or BlackHole 16ch (macOS) "
-                             "and restart, or open Setup Guide (?) to get instructions.\n");
-            }
+            std::fprintf(stderr,
+                         "[AppController] 'SHT Virtual Input' not found. "
+                         "Run the SHT installer to install the bundled SHT Virtual Audio driver, "
+                         "then restart.\n");
         }
     }
 
-    // "SHT Binaural Out" is the 2-ch render endpoint where processed audio is sent.
-    if (config_.engine.outputDevice < 0) {
-        const int idx = deviceMgr_.findByName("SHT Binaural Out");
-        if (idx >= 0) {
-            config_.engine.outputDevice = idx;
-            std::fprintf(stdout,
-                         "[AppController] Auto-selected output: 'SHT Binaural Out' (index %d)\n",
-                         idx);
-            changed = true;
-        } else {
-            // Leave at -1 (system default).  The user must choose via Settings.
-            std::fprintf(stderr,
-                         "[AppController] SHT Binaural Out not found — using system default "
-                         "output device. Open Settings (⚙) to select your headphones.\n");
-        }
-    }
+    // outputDevice = -1 means: use the system default playback device (headphones/speakers).
+    // The user can override in Settings. We deliberately do NOT auto-select here.
 
     return changed;
 }

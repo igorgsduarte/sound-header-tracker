@@ -29,7 +29,7 @@ void loadHRTF(const std::string& hrtfPath, HRTFLoader& hrtf) {
 
 } // namespace
 
-bool GameModePipeline::prepare(const AppProfile& profile, DeviceManager& /*devMgr*/) {
+bool GameModePipeline::prepare(const AppProfile& profile, DeviceManager& devMgr) {
     profile_  = profile;
     prepared_ = false;
 
@@ -61,7 +61,7 @@ bool GameModePipeline::prepare(const AppProfile& profile, DeviceManager& /*devMg
     audioCfg.exclusiveOutput = profile.audio.exclusiveOutput;
     audioCfg.engineMode     = AudioEngineMode::Surround71Binaural;
 
-    if (!engine_.open(audioCfg)) {
+    if (!engine_.open(audioCfg, devMgr)) {
         SHT_LOG_ERROR("GamePipeline", "Failed to open audio stream");
         tracker_.stop();
         return false;

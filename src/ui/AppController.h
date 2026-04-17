@@ -10,7 +10,7 @@
 #include "app/ProfileStore.h"
 #include "app/Validation.h"
 #include "audio/DeviceManager.h"
-#include "audio/PortAudioContext.h"
+#include "audio/WASAPIContext.h"
 #include "pipeline/IPipeline.h"
 #include "ui/AppStateMachine.h"
 
@@ -25,7 +25,7 @@ namespace sht {
 // AppController
 //
 // Concrete implementation of IAppServices.  Owns the application lifecycle:
-//   • PortAudio context
+//   • WASAPIContext (COM + IMMDeviceEnumerator)
 //   • DeviceManager
 //   • Active pipeline (GameModePipeline or MusicModePipeline)
 //   • Profile/preset state
@@ -72,7 +72,7 @@ public:
 
     // ── Lifecycle helpers used by the bootstrap / UI shell ───────────────────
 
-    // Initialise PortAudio and enumerate devices.
+    // Initialise WASAPIContext and enumerate devices.
     // Must be called once before any other method.
     [[nodiscard]] bool initialise();
 
@@ -139,7 +139,7 @@ private:
     std::string       configPath_;
     std::string       lastError_;
 
-    PortAudioContext  portAudio_;
+    WASAPIContext     wasapi_;
     DeviceManager     deviceMgr_;
     DriverManager     driverMgr_;
     DependencyValidator validator_;

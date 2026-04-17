@@ -39,7 +39,7 @@ ValidationReport MusicModeValidator::validate(const AppConfig&     config,
         report.add(makeMusicIssue(
             "music.no-devices",
             "No audio devices found.",
-            "PortAudio returned an empty device list.",
+            "No active WASAPI audio endpoints were found.",
             "Connect an output device (headphones or speakers) and restart.",
             ValidationStatus::Failed, ValidationSeverity::Error));
         return report;

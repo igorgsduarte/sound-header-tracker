@@ -165,9 +165,9 @@ ValidationReport DependencyValidator::validateStartup(const AppConfig& config,
     if (deviceManager.devices().empty()) {
         report.add(makeIssue(
             "audio.no-devices",
-            "No PortAudio devices were enumerated.",
-            "DeviceManager returned an empty device list.",
-            "Install or enable at least one input and one output device before starting the engine.",
+            "No audio devices were enumerated.",
+            "DeviceManager returned an empty device list (WASAPI enumeration yielded nothing).",
+            "Ensure at least one audio endpoint is active, then restart the engine.",
             ValidationStatus::Failed,
             ValidationSeverity::Error,
             "audio"));

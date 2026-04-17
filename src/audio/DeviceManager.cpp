@@ -1,55 +1,135 @@
 #include "audio/DeviceManager.h"
 
-#include <portaudio.h>
-#ifdef _WIN32
-#include <pa_win_wasapi.h>
-#endif
-
 #include <cstdio>
 #include <cstring>
 #include <utility>
+
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#include <mmdeviceapi.h>
+#include <audioclient.h>
+#include <functiondiscoverykeys_devpkey.h>
+#include <objbase.h>
+#include <propidl.h>
+#endif
 
 namespace sht {
 
 bool DeviceManager::refresh() {
     devices_.clear();
-    const int numDevices = Pa_GetDeviceCount();
-    if (numDevices < 0) {
-        std::fprintf(stderr, "[DeviceManager] Pa_GetDeviceCount error: %s\n",
-                     Pa_GetErrorText(static_cast<PaError>(numDevices)));
+
+#ifdef _WIN32
+    IMMDeviceEnumerator* enumerator = nullptr;
+    HRESULT hr = CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL,
+                                   __uuidof(IMMDeviceEnumerator),
+                                   reinterpret_cast<void**>(&enumerator));
+    if (FAILED(hr)) {
+        std::fprintf(stderr, "[DeviceManager] CoCreateInstance failed: 0x%08X\n",
+                     static_cast<unsigned>(hr));
         return false;
     }
 
-#ifdef _WIN32
-    const PaHostApiIndex wasapiIdx = Pa_HostApiTypeIdToHostApiIndex(paWASAPI);
-#endif
+    IMMDeviceCollection* collection = nullptr;
+    hr = enumerator->EnumAudioEndpoints(eAll, DEVICE_STATE_ACTIVE, &collection);
+    if (FAILED(hr)) {
+        std::fprintf(stderr, "[DeviceManager] EnumAudioEndpoints failed: 0x%08X\n",
+                     static_cast<unsigned>(hr));
+        enumerator->Release();
+        return false;
+    }
 
-    for (int i = 0; i < numDevices; ++i) {
-        const PaDeviceInfo* info = Pa_GetDeviceInfo(i);
-        if (!info) continue;
+    UINT count = 0;
+    collection->GetCount(&count);
+
+    for (UINT i = 0; i < count; ++i) {
+        IMMDevice* device = nullptr;
+        if (FAILED(collection->Item(i, &device))) continue;
+
+        // Endpoint ID string
+        LPWSTR idStr = nullptr;
+        bool gotId = SUCCEEDED(device->GetId(&idStr));
+
+        // Data flow (eRender / eCapture)
+        IMMEndpoint* endpoint = nullptr;
+        EDataFlow flow = eRender;
+        if (SUCCEEDED(device->QueryInterface(__uuidof(IMMEndpoint),
+                                              reinterpret_cast<void**>(&endpoint)))) {
+            endpoint->GetDataFlow(&flow);
+            endpoint->Release();
+        }
+
+        // Friendly name via property store
+        std::string friendlyName = "(unknown)";
+        IPropertyStore* props = nullptr;
+        if (SUCCEEDED(device->OpenPropertyStore(STGM_READ, &props))) {
+            PROPVARIANT var;
+            PropVariantInit(&var);
+            if (SUCCEEDED(props->GetValue(PKEY_Device_FriendlyName, &var)) &&
+                var.vt == VT_LPWSTR && var.pwszVal) {
+                const int len = WideCharToMultiByte(CP_UTF8, 0, var.pwszVal, -1,
+                                                     nullptr, 0, nullptr, nullptr);
+                if (len > 0) {
+                    friendlyName.resize(static_cast<std::size_t>(len - 1));
+                    WideCharToMultiByte(CP_UTF8, 0, var.pwszVal, -1,
+                                        &friendlyName[0], len, nullptr, nullptr);
+                }
+            }
+            PropVariantClear(&var);
+            props->Release();
+        }
+
+        // Channel count and sample rate via IAudioClient::GetMixFormat
+        int    channels   = (flow == eRender) ? 2 : 1;
+        double sampleRate = 48000.0;
+        IAudioClient* client = nullptr;
+        if (SUCCEEDED(device->Activate(__uuidof(IAudioClient), CLSCTX_ALL, nullptr,
+                                        reinterpret_cast<void**>(&client)))) {
+            WAVEFORMATEX* mixFmt = nullptr;
+            if (SUCCEEDED(client->GetMixFormat(&mixFmt)) && mixFmt) {
+                channels   = mixFmt->nChannels;
+                sampleRate = mixFmt->nSamplesPerSec;
+                CoTaskMemFree(mixFmt);
+            }
+            client->Release();
+        }
 
         AudioDeviceInfo d;
-        d.index               = i;
-        d.name                = info->name ? info->name : "(unknown)";
-        d.maxInputChannels    = info->maxInputChannels;
-        d.maxOutputChannels   = info->maxOutputChannels;
-        d.defaultSampleRate   = info->defaultSampleRate;
-        d.supportsASIO        = (d.name.find("ASIO") != std::string::npos);
-#ifdef _WIN32
-        d.supportsExclusive   = (wasapiIdx >= 0 && info->hostApi == wasapiIdx);
-#else
-        d.supportsExclusive   = false;
-#endif
+        d.index             = static_cast<int>(i);
+        d.name              = friendlyName;
+        d.defaultSampleRate = sampleRate;
+        d.supportsASIO      = false;
+        d.supportsExclusive = true;
+        d.isRenderEndpoint  = (flow == eRender);
+        if (d.isRenderEndpoint) {
+            d.maxInputChannels  = 0;
+            d.maxOutputChannels = channels;
+        } else {
+            d.maxInputChannels  = channels;
+            d.maxOutputChannels = 0;
+        }
+        if (gotId && idStr) {
+            d.wasapiId = idStr;
+            CoTaskMemFree(idStr);
+        }
 
         devices_.push_back(std::move(d));
+        device->Release();
     }
+
+    collection->Release();
+    enumerator->Release();
     return true;
+
+#else
+    std::fprintf(stderr, "[DeviceManager] WASAPI not available on this platform\n");
+    return false;
+#endif
 }
 
 int DeviceManager::findByName(const std::string& pattern,
-                              bool requireInput,
-                              bool requireOutput) const noexcept {
-    // Lower-case the pattern once.
+                               bool requireInput,
+                               bool requireOutput) const noexcept {
     std::string patLower = pattern;
     for (char& c : patLower) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
 
@@ -58,7 +138,8 @@ int DeviceManager::findByName(const std::string& pattern,
         if (requireOutput && d.maxOutputChannels <= 0) continue;
 
         std::string nameLower = d.name;
-        for (char& c : nameLower) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        for (char& c : nameLower)
+            c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
 
         if (nameLower.find(patLower) != std::string::npos)
             return d.index;
@@ -66,36 +147,26 @@ int DeviceManager::findByName(const std::string& pattern,
     return -1;
 }
 
-
 void DeviceManager::printDevices() const {
-    std::printf("%-4s %-6s %-6s  %s\n", "Idx", "In", "Out", "Name");
-    std::printf("─────────────────────────────────────────────────\n");
+    std::printf("%-4s %-5s %-5s %-5s  %s\n", "Idx", "Flow", "In", "Out", "Name");
+    std::printf("---------------------------------------------------------\n");
     for (const auto& d : devices_) {
-        std::printf("%-4d %-6d %-6d  %s%s\n",
-                    d.index,
-                    d.maxInputChannels,
-                    d.maxOutputChannels,
-                    d.name.c_str(),
-                    d.supportsASIO ? " [ASIO]" : "");
+#ifdef _WIN32
+        const char* flow = d.isRenderEndpoint ? "OUT" : "IN";
+#else
+        const char* flow = "?";
+#endif
+        std::printf("%-4d %-5s %-5d %-5d  %s\n",
+                    d.index, flow,
+                    d.maxInputChannels, d.maxOutputChannels,
+                    d.name.c_str());
     }
 }
 
 DeviceValidationReport DeviceManager::validateSelection(const AudioStreamRequest& request) const {
     DeviceValidationReport report;
-
-    const int inIdx = (request.inputDevice < 0) ? Pa_GetDefaultInputDevice() : request.inputDevice;
-    const int outIdx = (request.outputDevice < 0) ? Pa_GetDefaultOutputDevice() : request.outputDevice;
-    report.resolvedInputIndex = inIdx;
-    report.resolvedOutputIndex = outIdx;
-
-    auto findDevice = [&](int idx) -> const AudioDeviceInfo* {
-        for (const auto& d : devices_) {
-            if (d.index == idx) {
-                return &d;
-            }
-        }
-        return nullptr;
-    };
+    report.resolvedInputIndex  = request.inputDevice;
+    report.resolvedOutputIndex = request.outputDevice;
 
     if (request.inputChannels <= 0) {
         report.issues.push_back({
@@ -120,7 +191,7 @@ DeviceValidationReport DeviceManager::validateSelection(const AudioStreamRequest
     if (request.sampleRate <= 0.0) {
         report.issues.push_back({
             "devices.sample-rate",
-            "Sample rate must be greater than zero before device validation can succeed.",
+            "Sample rate must be greater than zero.",
             "Requested sample rate was " + std::to_string(request.sampleRate) + ".",
             "Set engine.audio.sample_rate to a positive device-supported value.",
             true,
@@ -128,111 +199,58 @@ DeviceValidationReport DeviceManager::validateSelection(const AudioStreamRequest
         return report;
     }
 
-    const auto* in = findDevice(inIdx);
-    const auto* out = findDevice(outIdx);
+    const AudioDeviceInfo* in  = (request.inputDevice  >= 0) ? findDevice(request.inputDevice)  : nullptr;
+    const AudioDeviceInfo* out = (request.outputDevice >= 0) ? findDevice(request.outputDevice) : nullptr;
 
-    if (inIdx == paNoDevice) {
-        report.issues.push_back({
-            "devices.default-input-missing",
-            "No default input device is available.",
-            "The config requested the default input device, but PortAudio reported paNoDevice.",
-            "Select a concrete input device index or install/enable a default capture device.",
-            true,
-        });
-    }
-
-    if (outIdx == paNoDevice) {
-        report.issues.push_back({
-            "devices.default-output-missing",
-            "No default output device is available.",
-            "The config requested the default output device, but PortAudio reported paNoDevice.",
-            "Select a concrete output device index or install/enable a default playback device.",
-            true,
-        });
-    }
-
-    if (!in) {
+    if (request.inputDevice >= 0 && !in) {
         report.issues.push_back({
             "devices.input-not-found",
             "Selected input device could not be resolved.",
-            "Input device index " + std::to_string(inIdx) + " is not part of the current PortAudio enumeration.",
+            "Input device index " + std::to_string(request.inputDevice) +
+                " is not part of the current WASAPI enumeration.",
             "Choose a listed device index or use -1 for the default input device.",
             true,
         });
     }
 
-    if (!out) {
+    if (request.outputDevice >= 0 && !out) {
         report.issues.push_back({
             "devices.output-not-found",
             "Selected output device could not be resolved.",
-            "Output device index " + std::to_string(outIdx) + " is not part of the current PortAudio enumeration.",
+            "Output device index " + std::to_string(request.outputDevice) +
+                " is not part of the current WASAPI enumeration.",
             "Choose a listed device index or use -1 for the default output device.",
             true,
         });
     }
 
-    if (!in || !out) {
-        return report;
+    if (!report.ok()) return report;
+
+    if (in) {
+#ifdef _WIN32
+        const int effectiveCh = in->isRenderEndpoint ? in->maxOutputChannels : in->maxInputChannels;
+#else
+        const int effectiveCh = in->maxInputChannels;
+#endif
+        if (effectiveCh < request.inputChannels) {
+            report.issues.push_back({
+                "devices.input-channel-capacity",
+                "Selected input device does not expose enough channels.",
+                "Input device '" + in->name + "' provides " + std::to_string(effectiveCh) +
+                    " channels, but the stream requires " + std::to_string(request.inputChannels) + ".",
+                "Choose a multichannel capture device or reduce the requested input channel count.",
+                true,
+            });
+        }
     }
 
-    if (in->maxInputChannels < request.inputChannels) {
-        report.issues.push_back({
-            "devices.input-channel-capacity",
-            "Selected input device does not expose enough channels.",
-            "Input device '" + in->name + "' provides " + std::to_string(in->maxInputChannels) +
-                " channels, but the stream requires " + std::to_string(request.inputChannels) + ".",
-            "Choose a multichannel capture device or reduce the requested input channel count.",
-            true,
-        });
-    }
-
-    if (out->maxOutputChannels < request.outputChannels) {
+    if (out && out->maxOutputChannels < request.outputChannels) {
         report.issues.push_back({
             "devices.output-channel-capacity",
             "Selected output device does not expose enough channels.",
             "Output device '" + out->name + "' provides " + std::to_string(out->maxOutputChannels) +
                 " channels, but the stream requires " + std::to_string(request.outputChannels) + ".",
             "Choose a stereo-capable output device or reduce the requested output channel count.",
-            true,
-        });
-    }
-
-    if (!report.ok()) {
-        return report;
-    }
-
-    const PaDeviceInfo* inputInfo = Pa_GetDeviceInfo(inIdx);
-    const PaDeviceInfo* outputInfo = Pa_GetDeviceInfo(outIdx);
-    if (!inputInfo || !outputInfo) {
-        report.issues.push_back({
-            "devices.portaudio-info",
-            "PortAudio could not resolve one of the selected devices.",
-            "Pa_GetDeviceInfo returned null for the requested device pair.",
-            "Refresh the device list and choose valid input/output indices.",
-            true,
-        });
-        return report;
-    }
-
-    PaStreamParameters inParams{};
-    inParams.device = inIdx;
-    inParams.channelCount = request.inputChannels;
-    inParams.sampleFormat = paFloat32;
-    inParams.suggestedLatency = inputInfo->defaultLowInputLatency;
-
-    PaStreamParameters outParams{};
-    outParams.device = outIdx;
-    outParams.channelCount = request.outputChannels;
-    outParams.sampleFormat = paFloat32;
-    outParams.suggestedLatency = outputInfo->defaultLowOutputLatency;
-
-    const PaError formatStatus = Pa_IsFormatSupported(&inParams, &outParams, request.sampleRate);
-    if (formatStatus != paFormatIsSupported) {
-        report.issues.push_back({
-            "devices.stream-format",
-            "The selected input/output pair cannot open the requested stream format.",
-            std::string("PortAudio reported: ") + Pa_GetErrorText(formatStatus),
-            "Pick a different device pair or adjust sample_rate/channel counts so the stream format is supported.",
             true,
         });
     }
