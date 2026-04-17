@@ -249,6 +249,8 @@ else()
     )
 endif()
 
+set_target_properties(sht PROPERTIES AUTOMOC ON)
+
 qt_policy(SET QTP0001 OLD)
 qt_policy(SET QTP0004 OLD)
 
