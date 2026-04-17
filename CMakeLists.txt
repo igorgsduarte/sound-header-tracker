@@ -165,6 +165,7 @@ set(SHT_SOURCES
     src/app/GameModeReadiness.cpp
     src/app/GameOnboarding.cpp
     src/app/VirtualDeviceValidator.cpp
+    src/app/DriverManager.cpp
     src/ui/TrackingConfigPresenter.cpp
     src/ui/SessionPreflightPresenter.cpp
     # Design system — shared widgets and theme
@@ -210,7 +211,7 @@ endif()
 
 # Platform sockets
 if(WIN32)
-    target_link_libraries(sht_lib PUBLIC ws2_32)
+    target_link_libraries(sht_lib PUBLIC ws2_32 setupapi)
 endif()
 
 # Compiler warnings and optimizations
@@ -259,6 +260,7 @@ qt_add_qml_module(sht
     QML_FILES
         src/ui/qml/MainWindow.qml
         src/ui/qml/ConfigWindow.qml
+        src/ui/qml/SetupWizard.qml
         src/ui/qml/components/IconButton.qml
         src/ui/qml/components/CustomComboBox.qml
         src/ui/qml/components/CustomTextField.qml
@@ -373,6 +375,26 @@ if(WIN32)
     )
     set(CPACK_NSIS_DELETE_ICONS_EXTRA
         "Delete '$SMPROGRAMS\\\\$STARTMENU_FOLDER\\\\Sound Head Tracker.lnk'"
+    )
+
+    # SHT Virtual Audio driver installation / removal via pnputil.
+    # The driver artifacts (*.sys, *.inf, *.cat) are built by driver/build.bat
+    # and staged into out/driver/ before running CPack.
+    if(EXISTS "${CMAKE_SOURCE_DIR}/out/driver")
+        install(DIRECTORY "${CMAKE_SOURCE_DIR}/out/driver/"
+            DESTINATION driver
+            FILES_MATCHING
+                PATTERN "*.sys"
+                PATTERN "*.inf"
+                PATTERN "*.cat"
+        )
+    endif()
+
+    set(CPACK_NSIS_EXTRA_INSTALL_COMMANDS
+        "ExecWait 'pnputil /add-driver \\\"$INSTDIR\\\\driver\\\\SHTVirtualAudio.inf\\\" /install'"
+    )
+    set(CPACK_NSIS_EXTRA_UNINSTALL_COMMANDS
+        "ExecWait 'pnputil /delete-driver SHTVirtualAudio.inf /uninstall /force'"
     )
 endif()
 

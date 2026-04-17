@@ -130,6 +130,28 @@ cmake --build build --parallel
 cd build && ctest --output-on-failure
 ```
 
+### Windows (Visual Studio CMake)
+
+The project is configured for the Visual Studio CMake layout at `out\build\x64-Debug`.
+
+```powershell
+# Build (Debug)
+cmd /c "call ""C:\Program Files\Microsoft Visual Studio\18\Community\Common7\Tools\VsDevCmd.bat"" -arch=x64 -host_arch=x64 >nul && cmake --build out\build\x64-Debug --config Debug --parallel"
+
+# Run all tests
+ctest --test-dir out\build\x64-Debug -C Debug --output-on-failure
+
+# Run individual test binaries
+.\out\build\x64-Debug\orientation_tests.exe
+.\out\build\x64-Debug\startup_tests.exe
+```
+
+### Optional CMake flags
+
+| Flag | Default | Effect |
+|------|---------|--------|
+| `-DSHT_NATIVE_OPTIMIZATIONS=ON` | OFF | Enables `-march=native` / `/arch:AVX2` for local dev builds |
+
 ---
 
 ## Windows Installer Packaging
@@ -181,36 +203,78 @@ sound-header-tracker/
 ├── CMakeLists.txt
 ├── Makefile
 ├── config/
-│   └── config.json
+│   └── config.json                   — default configuration (schema v2)
+├── extern/
+│   ├── imgui/                        — Dear ImGui (Win32+OpenGL3 backend)
+│   └── implot/                       — ImPlot for ImGui
+├── driver/
+│   └── SHTVirtualAudio/              — virtual audio kernel driver source
 ├── src/
-│   ├── main.cpp
-│   ├── app/                          — config, profiles, runtime contract
-│   │   ├── Config.{h,cpp}
-│   │   ├── ProfileStore.{h,cpp}
-│   │   ├── RuntimeContract.{h,cpp}
-│   │   └── ...
+│   ├── main.cpp                      — Qt6 entry point + AppBridge bootstrap
+│   ├── assets/                       — UI icons and images compiled into binary
+│   ├── app/                          — application services layer
+│   │   ├── Bootstrap.{h,cpp}         — runBootstrap() — init sequence
+│   │   ├── Config.{h,cpp}            — AppConfig, schema v2, legacy migration
+│   │   ├── AppServices.h             — IAppServices interface (GUI contract)
+│   │   ├── RuntimeContract.{h,cpp}   — declarative runtime requirement inventory
+│   │   ├── DependencyValidator.{h,cpp} — startup checks per OperatingMode
+│   │   ├── ModeCapabilities.{h,cpp}  — ModeRequirements per mode
+│   │   ├── ProfileStore.{h,cpp}      — profile load/save/list
+│   │   ├── PresetCatalog.{h,cpp}     — built-in preset catalog per mode/game
+│   │   ├── DriverManager.{h,cpp}     — SHTVirtualAudio.sys install state query
+│   │   ├── GameModeReadiness.{h,cpp} — Games mode readiness checks
+│   │   ├── GameOnboarding.{h,cpp}    — per-game onboarding guides
+│   │   ├── VirtualDeviceValidator.{h,cpp}
+│   │   ├── MusicModeValidator.{h,cpp}
+│   │   ├── ProfileModel.h            — AppProfile, AudioRoutingProfile, TrackerProfile
+│   │   └── OperatingMode.h           — Games / Music enum
 │   ├── audio/                        — PortAudio stream + RT callback
 │   │   ├── AudioEngine.{h,cpp}
 │   │   ├── Ambisonics.{h,cpp}        — 7.1 → B-format + rotation
 │   │   ├── BinauralRenderer.{h,cpp}  — B-format → stereo HRTF
-│   │   └── DeviceManager.{h,cpp}
+│   │   ├── DeviceManager.{h,cpp}
+│   │   └── PortAudioContext.{h,cpp}  — single Pa_Initialize/Pa_Terminate owner
 │   ├── tracking/
-│   │   └── OpenTrackUDP.{h,cpp}      — UDP listener thread (lock-free)
+│   │   └── OpenTrackUDP.{h,cpp}      — UDP listener thread (lock-free atomic)
 │   ├── dsp/
 │   │   ├── SpatialMath.{h,cpp}       — Eigen rotation matrices
 │   │   └── Convolution.{h,cpp}       — overlap-save convolution
 │   ├── hrtf/
 │   │   └── HRTFLoader.{h,cpp}        — CIPIC/SOFA + synthetic fallback
 │   ├── pipeline/
-│   │   ├── GameModePipeline.{h,cpp}
-│   │   └── MusicModePipeline.{h,cpp}
-│   ├── ui/                           — Win32 shell + presenter layer
+│   │   ├── IPipeline.h               — pipeline interface
+│   │   ├── GameModePipeline.{h,cpp}  — 7.1 binaural + tracking
+│   │   └── MusicModePipeline.{h,cpp} — stereo binaural, optional tracking
+│   ├── ui/
+│   │   ├── AppBridge.{h,cpp}         — QObject bridge C++ ↔ QML
+│   │   ├── AppController.{h,cpp}     — IAppServices implementation
+│   │   ├── AppStateMachine.{h,cpp}   — Splash→Validating→Dashboard/SafeMode
+│   │   ├── QtQmlAppShell.{h,cpp}     — production Qt6/QML shell
+│   │   ├── ImGuiAppShell.{h,cpp}     — alternative Dear ImGui shell
+│   │   ├── Win32AppShell.{h,cpp}     — alternative Win32 shell
+│   │   ├── SpatialRadarViewModel.h   — radar view model (up to 16 sources)
+│   │   ├── DashboardPresenter.{h,cpp}
+│   │   ├── SplashPresenter.{h,cpp}
+│   │   ├── SetupWizardPresenter.{h,cpp}
+│   │   ├── SettingsPresenter.{h,cpp}
+│   │   ├── DevicePickerPresenter.{h,cpp}
+│   │   ├── MusicModePresenter.{h,cpp}
+│   │   ├── TrackingConfigPresenter.{h,cpp}
+│   │   ├── SessionPreflightPresenter.{h,cpp}
+│   │   ├── design/                   — shared widgets and theme
+│   │   ├── screens/                  — ImGui screen implementations
+│   │   └── qml/
+│   │       ├── MainWindow.qml        — main window: power, mode, radar, status
+│   │       ├── ConfigWindow.qml      — settings slide-in panel
+│   │       ├── SetupWizard.qml       — 5-step onboarding wizard
+│   │       └── components/           — IconButton, CustomComboBox, etc.
 │   └── util/
 │       ├── LockFreeQueue.h           — SPSC ring buffer
-│       ├── Orientation.h             — yaw/pitch/roll struct
+│       ├── Orientation.h             — yaw/pitch/roll struct (degrees)
 │       └── Timer.h                   — high-res latency timer
 └── tests/
-    └── orientation_tests.cpp
+    ├── orientation_tests.cpp         — DSP / math unit tests
+    └── startup_tests.cpp             — app layer / presenter / state machine tests
 ```
 
 ---
@@ -353,13 +417,41 @@ When documenting or editing configs manually, treat the **GUI table** as the cur
 
 On startup the graphical shell will:
 
-1. Enumerate available audio devices
-2. Validate runtime limits and device compatibility
-3. Open guided setup if blocking issues are found
-4. Show the dashboard when the environment is ready
-5. Start audio processing only after the user enables it from the GUI
+1. Load configuration from `config/config.json` (or defaults if absent)
+2. Open the **Setup Wizard** automatically if no device is configured
+3. Run dependency validation for the active profile's mode
+4. Show the **Dashboard** when all checks pass
+5. Start audio processing only after the user presses the ⏻ button
 
 Close the application window to shut down cleanly.
+
+### Operating Modes
+
+| Mode | Input | Tracking | Use case |
+|------|-------|----------|----------|
+| **Games** | 7.1 surround (8ch) | Required | Sim racing, spatial gaming |
+| **Music** | Stereo (2ch) | Optional | Headphone listening with binaural enhancement |
+
+Switch modes via the **Music / Game** toggle at the bottom of the main window.
+
+### Spatial Radar
+
+The main window displays a real-time spatial radar showing:
+- Head orientation (yaw/pitch) from OpenTrack
+- Active sound source positions around the listener
+- Tracker connection status (green = data arriving, yellow = waiting, grey = stopped)
+
+The radar updates at ~20 Hz without affecting audio processing latency.
+
+### Profiles
+
+SHT maintains separate profiles for Music and Games modes. Each profile stores:
+- Input/output device selection
+- Sample rate and buffer size
+- Tracker host/port and enabled state
+- Active preset ID
+
+Profiles are persisted to `config/config.json` and restored on next launch.
 
 ---
 
@@ -367,19 +459,95 @@ Close the application window to shut down cleanly.
 
 1. Install [OpenTrack](https://github.com/opentrack/opentrack)
 2. Set output protocol to **UDP over network**
-3. Host: `127.0.0.1` — Port: `4242`
-4. Packet format: `yaw,pitch,roll` (degrees, comma-separated)
+3. Click the wrench icon next to the output:
+   - Destination host: `127.0.0.1`
+   - Port: `4242`
+4. Start tracking in OpenTrack
+5. Press ⏻ in SHT to start audio processing
+6. Press ⊕ in SHT to enable head tracking
+
+The tracking dot turns **green** when orientation data arrives, **yellow** when the pipeline is running but waiting for data.
+
+> The SHT Setup Wizard (? button) walks you through the full OpenTrack configuration step by step.
 
 ---
 
 ## Virtual Audio Device (Windows)
 
-Route simulator 7.1 audio through a virtual cable into SHT:
+SHT needs to capture the game's audio output. Use one of these options:
 
-1. Install [VB-Audio Virtual Cable](https://vb-audio.com/Cable/)
-2. Set the simulator's audio output to **CABLE Input (VB-Audio)**
-3. Set `input_device` in `config.json` to the VB-Audio CABLE index
-4. For lowest latency use an **ASIO** device (Voicemeeter ASIO or ASIO4ALL)
+### Option A — SHT Virtual Audio Driver (recommended, included in installer)
+
+The Windows installer automatically installs `SHTVirtualAudio.sys`, which creates two dedicated endpoints:
+
+- **SHT Virtual Input** (8ch 7.1) — set your game's audio output here
+- **SHT Binaural Out** (2ch stereo) — SHT writes processed audio here
+
+These devices appear automatically in Windows Sound after installation.
+
+### Option B — VB-Audio Hi-Fi Cable (free, manual install)
+
+1. Download and install [VB-Audio Hi-Fi Cable & ASIO Bridge](https://vb-audio.com/Cable/index.htm)
+2. Restart the PC when prompted
+3. "HiFi Cable Output" (8-ch input device) will appear in Windows Sound
+4. Set your game's audio output to "HiFi Cable Input"
+5. Set SHT's input device to "HiFi Cable Output" in Settings (⚙)
+
+### Option C — Voicemeeter Banana (free, more flexible)
+
+1. Download and install [Voicemeeter Banana](https://vb-audio.com/Voicemeeter/banana.htm)
+2. Restart the PC to activate virtual VAIO devices
+3. Use "Voicemeeter Output" as the SHT input device
+
+### Common settings
+
+Set `input_device` in `config.json` (or via Settings ⚙) to the virtual cable index. For lowest latency, use an ASIO device (Voicemeeter ASIO or ASIO4ALL).
+
+---
+
+## Architecture Overview
+
+```
+┌──────────────────────────────────────────────────────────┐
+│  Qt6/QML Shell                                           │
+│  MainWindow · ConfigWindow · SetupWizard · Components    │
+├──────────────────────────────────────────────────────────┤
+│  AppBridge (QObject)  ←→  AppController (IAppServices)   │
+├──────────────────────────────────────────────────────────┤
+│  AppStateMachine   ProfileStore   PresetCatalog           │
+│  DependencyValidator   DriverManager   ModeCapabilities  │
+├──────────────────────────────────────────────────────────┤
+│  IPipeline                                               │
+│  GameModePipeline (7.1→binaural+tracking)                │
+│  MusicModePipeline (stereo→binaural, optional tracking)  │
+├──────────────────────────────────────────────────────────┤
+│  Core Engine  (real-time, lock-free)                     │
+│  AudioEngine · Ambisonics · BinauralRenderer             │
+│  OpenTrackUDP · HRTFLoader · SpatialMath · Convolution   │
+└──────────────────────────────────────────────────────────┘
+```
+
+Two concurrent execution contexts:
+
+| Context | Thread | Communication |
+|---------|--------|---------------|
+| **OpenTrack UDP** | dedicated listener thread | `std::atomic<Orientation>` (lock-free write) |
+| **PortAudio RT callback** | audio thread | `memory_order_acquire` read; no mutex |
+| **Qt UI** | main thread | `AppBridge` Q_PROPERTYs; radar timer @20 Hz |
+
+---
+
+## Known Limitations
+
+| Area | Status |
+|------|--------|
+| SOFA HRTF loading | Stub — always falls back to synthetic HRTF |
+| FFT convolution | Not active — time-domain fallback used even when FFTW3 is present |
+| `tracker_host` config | Logged but not used to restrict UDP bind (always `INADDR_ANY`) |
+| `output_channels` config | Parsed but ignored — output is hardcoded to 2 channels |
+| Device validation | `validateSelection()` exists but is not called before opening the stream |
+| Radar sources | Radar displays head orientation; virtual sound source positions are not yet propagated from the pipeline |
+| Mode switch | Switching Music/Game mode requires stopping and restarting audio processing |
 
 ---
 
