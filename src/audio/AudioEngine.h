@@ -4,6 +4,7 @@
 #include "audio/DeviceManager.h"
 #include "hrtf/HRTFLoader.h"
 #include "tracking/OpenTrackUDP.h"
+#include "util/Orientation.h"
 #include "util/Timer.h"
 
 #include <portaudio.h>
@@ -38,6 +39,11 @@ struct AudioConfig {
     // This prevents Windows from routing any other audio to the headphones,
     // ensuring they receive only the spatially processed output from this app.
     bool            exclusiveOutput = false;
+    // Tracker-loss detection: after this many ms of silence the engine begins
+    // slewing the orientation back to (0,0,0).
+    double          lossTimeoutMs       = 500.0;
+    // Duration (ms) for the full return-to-centre slerp after loss is detected.
+    double          returnToNeutralMs   = 1500.0;
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -84,6 +90,11 @@ public:
         return lastCallbackMs_.load(std::memory_order_relaxed);
     }
 
+    // Diagnostics: cumulative count of output-underflow callbacks since start().
+    [[nodiscard]] uint64_t dropoutCount() const noexcept {
+        return dropoutCount_.load(std::memory_order_relaxed);
+    }
+
 private:
     // PortAudio static callback trampoline.
     static int paCallback(const void* inputBuffer, void* outputBuffer,
@@ -92,7 +103,8 @@ private:
                           PaStreamCallbackFlags statusFlags,
                           void* userData);
 
-    int onAudio(const float* input, float* output, unsigned long frames);
+    int onAudio(const float* input, float* output, unsigned long frames,
+                PaStreamCallbackFlags statusFlags);
 
     PaStream*       stream_{nullptr};
     OpenTrackUDP*   tracker_{nullptr};
@@ -117,10 +129,22 @@ private:
     // Expansion buffer for StereoBinaural mode: mono/stereo input zero-padded to 7.1
     float expandedInput_[kMaxBlockSize * kSurroundChannels]{};
 
-    std::atomic<double> lastCallbackMs_{0.0};
-    Timer               callbackTimer_;
-    AudioEngineMode     engineMode_{AudioEngineMode::Surround71Binaural};
-    int                 inputChannels_{2};
+    // Tracking-loss slerp state (all RT-safe: only accessed from the audio callback).
+    // Smooth return to (0,0,0) after the tracker has been silent for lossTimeoutMs_.
+    uint32_t    lastSeenGeneration_{0};   // last OpenTrack generation counter seen
+    uint64_t    staleSamples_{0};         // samples elapsed with no new packet
+    Orientation smoothOrientation_{};     // current lerp target (decays toward identity)
+
+    std::atomic<double>   lastCallbackMs_{0.0};
+    std::atomic<uint64_t> dropoutCount_{0};
+    Timer                 callbackTimer_;
+    AudioEngineMode       engineMode_{AudioEngineMode::Surround71Binaural};
+    int                   inputChannels_{2};
+    double                sampleRate_{48000.0};
+    // Tracker-loss detection thresholds (samples).
+    // Default: 500 ms timeout → 1500 ms return-to-neutral at 48 kHz.
+    uint64_t              lossTimeoutSamples_{24000};    // 500 ms @ 48 kHz
+    uint64_t              returnToNeutralSamples_{72000};// 1500 ms @ 48 kHz
 };
 
 } // namespace sht

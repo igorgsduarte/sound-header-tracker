@@ -81,6 +81,9 @@ class AppBridge : public QObject {
     // DSP callback latency in milliseconds
     Q_PROPERTY(double dspLatencyMs READ dspLatencyMs NOTIFY dspLatencyMsChanged)
 
+    // Cumulative count of output-underflow callbacks since last pipeline start
+    Q_PROPERTY(quint64 dropoutCount READ dropoutCount NOTIFY dropoutCountChanged)
+
 public:
     explicit AppBridge(AppConfig config, std::string configPath, QObject* parent = nullptr);
     ~AppBridge() override;
@@ -109,6 +112,7 @@ public:
     [[nodiscard]] QString     virtualDeviceStatus()  const;
     [[nodiscard]] QString     appState()             const;
     [[nodiscard]] double      dspLatencyMs()         const;
+    [[nodiscard]] quint64     dropoutCount()         const;
 
     // ── Invokable methods ─────────────────────────────────────────────────────
     Q_INVOKABLE void toggleProcessing();
@@ -147,6 +151,7 @@ signals:
     void lastErrorChanged();
     void appStateChanged();
     void dspLatencyMsChanged();
+    void dropoutCountChanged();
 
     // Emitted at ~20 Hz for the visualization canvas.
     // sources: list of maps with keys "azimuth", "elevation", "intensity", "color"

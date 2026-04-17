@@ -187,6 +187,75 @@ static void test_spatial_radar_add_source_limit() {
     EXPECT_TRUE(vm.sources.size() == kMaxRadarSources);
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// Device validation — Onda 8.1
+// ─────────────────────────────────────────────────────────────────────────────
+
+static void test_invalid_device_index_blocked_by_devicesConfigured() {
+    // When an out-of-range device index is explicitly selected on the DeviceManager
+    // (not just stored in config), devicesConfigured() must return false because
+    // findDevice() won't find it in an empty list.
+    AppStateMachine sm;
+    AppConfig config = makeDefaultConfig();
+    AppController ctrl(sm, config, "");
+
+    // DeviceManager starts at -1 (default device → always acceptable).
+    EXPECT_TRUE(ctrl.devicesConfigured());
+
+    // Explicitly select an out-of-range index: must fail because no such device
+    // exists in the (un-initialised, empty) device list.
+    ctrl.deviceManager().selectOutput(999);
+    EXPECT_TRUE(!ctrl.devicesConfigured());
+
+    // enableProcessing must also be blocked with an invalid device.
+    EXPECT_TRUE(!ctrl.enableProcessing());
+}
+
+static void test_default_device_index_not_configured_until_initialised() {
+    // DeviceManager at -1 means "use system default" — always acceptable.
+    // This is the expected state before the user explicitly selects a device.
+    AppStateMachine sm;
+    AppConfig config = makeDefaultConfig();
+    config.engine.inputDevice  = -1;
+    config.engine.outputDevice = -1;
+    AppController ctrl(sm, config, "");
+    // -1 is the default-device sentinel → devicesConfigured() is true.
+    EXPECT_TRUE(ctrl.devicesConfigured());
+}
+
+static void test_tracker_failure_does_not_block_validation() {
+    // Validation should not be blocked solely because the tracker host is unreachable.
+    // The tracker is non-fatal; the mode validates on audio devices / channels only.
+    AppStateMachine sm;
+    AppConfig config = makeDefaultConfig();
+    config.engine.trackerHost = "192.0.2.0"; // TEST-NET — unreachable
+    config.engine.trackerPort = 9999;
+    DeviceManager dm;
+
+    SplashPresenter splash(sm, config, dm);
+    splash.runValidation(OperatingMode::Music);
+
+    // Validation result must reflect audio issues, not tracker failure.
+    EXPECT_TRUE(splash.hasLastReport());
+    // Tracker issues are non-blocking — should not prevent the app from running
+    // in Music mode when audio devices are otherwise acceptable.
+    const auto& issues = splash.lastReport().issues;
+    for (const auto& issue : issues) {
+        // Tracker issues must never be Blocking severity.
+        if (issue.component == "tracker") {
+            EXPECT_TRUE(issue.severity != ValidationSeverity::Error);
+        }
+    }
+}
+
+static void test_config_safe_defaults_use_minus_one_devices() {
+    // Regression: config.json must not ship with hardcoded device indices.
+    const AppConfig defaults = makeDefaultConfig();
+    EXPECT_TRUE(defaults.engine.inputDevice  == -1);
+    EXPECT_TRUE(defaults.engine.outputDevice == -1);
+    EXPECT_TRUE(!defaults.engine.exclusiveOutput);
+}
+
 int main() {
     test_state_machine_transitions();
     test_splash_caches_validation_report();
@@ -201,6 +270,12 @@ int main() {
     test_spatial_radar_snapshot_enabled_without_pipeline();
     test_spatial_source_info_default_values();
     test_spatial_radar_add_source_limit();
+
+    // Device validation and tracker failure tests (Onda 8.1)
+    test_invalid_device_index_blocked_by_devicesConfigured();
+    test_default_device_index_not_configured_until_initialised();
+    test_tracker_failure_does_not_block_validation();
+    test_config_safe_defaults_use_minus_one_devices();
 
     std::fprintf(stdout,
                  "[startup_tests] passed=%d failed=%d\n",

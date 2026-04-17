@@ -29,9 +29,23 @@ AppBridge::AppBridge(AppConfig config, std::string configPath, QObject* parent)
     pendingOutputDevice_ = controller_->config().engine.outputDevice;
     controller_->loadStartupProfile();
 
+    // Wire state machine → appState_ bridge property so QML can react to
+    // state transitions (e.g. auto-open setup wizard on GuidedSetup).
+    stateMachine_.onStateChange([this](AppState /*from*/, AppState to, AppEvent /*ev*/) {
+        const QString newState = QString::fromUtf8(toString(to));
+        if (appState_ != newState) {
+            appState_ = newState;
+            emit appStateChanged();
+        }
+    });
+
     if (!controller_->startPipeline()) {
         setLastError(QString::fromStdString(controller_->lastError()));
-        appState_ = QStringLiteral("error");
+        // Use the state machine's current state to set appState_.
+        const AppState sm = stateMachine_.currentState();
+        appState_ = (sm == AppState::GuidedSetup)
+                        ? QStringLiteral("guided-setup")
+                        : QStringLiteral("error");
     } else {
         appState_ = QStringLiteral("ready");
     }
@@ -148,6 +162,10 @@ QString AppBridge::appState() const {
 
 double AppBridge::dspLatencyMs() const {
     return controller_->pipelineStatus().lastCallbackMs;
+}
+
+quint64 AppBridge::dropoutCount() const {
+    return static_cast<quint64>(controller_->pipelineStatus().dropoutCount);
 }
 
 // ── Invokable methods ─────────────────────────────────────────────────────────
@@ -296,6 +314,7 @@ void AppBridge::onRadarTick() {
     emit trackerReceivingDataChanged();
     emit pipelineRunningChanged();
     emit dspLatencyMsChanged();
+    emit dropoutCountChanged();
 
     if (!controller_->isSpatialRadarEnabled()) {
         return;

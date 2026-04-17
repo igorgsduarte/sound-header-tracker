@@ -1,7 +1,8 @@
 #include "pipeline/MusicModePipeline.h"
 
-#include <cstdio>
+#include "util/Logger.h"
 #include <filesystem>
+#include <string>
 
 namespace sht {
 
@@ -14,7 +15,7 @@ namespace {
 void loadHRTFMusic(const std::string& hrtfPath, HRTFLoader& hrtf) {
     if (hrtfPath.empty()) {
         hrtf.loadSynthetic();
-        std::fprintf(stderr, "[MusicPipeline] No HRTF path — using synthetic dataset\n");
+        SHT_LOG_WARN("MusicPipeline", "No HRTF path — using synthetic dataset");
         return;
     }
     std::error_code ec;
@@ -22,7 +23,7 @@ void loadHRTFMusic(const std::string& hrtfPath, HRTFLoader& hrtf) {
                             ? hrtf.loadCIPIC(hrtfPath)
                             : hrtf.loadSOFA(hrtfPath);
     if (!loaded) {
-        std::fprintf(stderr, "[MusicPipeline] HRTF load failed — using synthetic dataset\n");
+        SHT_LOG_WARN("MusicPipeline", "HRTF load failed — using synthetic dataset");
     }
 }
 
@@ -43,10 +44,10 @@ bool MusicModePipeline::prepare(const AppProfile& profile, DeviceManager& /*devM
 
     if (!tracker_->start(profile_.tracker.host,
                          static_cast<uint16_t>(profile_.tracker.port))) {
-        std::fprintf(stderr,
-                     "[MusicPipeline] Tracker failed to bind on %s:%u — using head-locked mode\n",
-                     profile_.tracker.host.c_str(),
-                     static_cast<unsigned>(profile_.tracker.port));
+        SHT_LOG_WARN("MusicPipeline",
+                     "Tracker failed to bind on " + profile_.tracker.host +
+                     ":" + std::to_string(profile_.tracker.port) +
+                     " — using head-locked mode");
     }
 
     AudioConfig audioCfg;
@@ -60,7 +61,7 @@ bool MusicModePipeline::prepare(const AppProfile& profile, DeviceManager& /*devM
     audioCfg.engineMode     = AudioEngineMode::StereoBinaural;
 
     if (!engine_.open(audioCfg)) {
-        std::fprintf(stderr, "[MusicPipeline] Failed to open audio stream\n");
+        SHT_LOG_ERROR("MusicPipeline", "Failed to open audio stream");
         tracker_->stop();
         return false;
     }
@@ -71,7 +72,7 @@ bool MusicModePipeline::prepare(const AppProfile& profile, DeviceManager& /*devM
 
 bool MusicModePipeline::start() {
     if (!prepared_) {
-        std::fprintf(stderr, "[MusicPipeline] start() called before prepare()\n");
+        SHT_LOG_ERROR("MusicPipeline", "start() called before prepare()");
         return false;
     }
 
@@ -80,22 +81,22 @@ bool MusicModePipeline::start() {
     if (tracker_ && !tracker_->isRunning()) {
         if (!tracker_->start(profile_.tracker.host,
                              static_cast<uint16_t>(profile_.tracker.port))) {
-            std::fprintf(stderr,
-                         "[MusicPipeline] Failed to (re)start tracker on %s:%u — using head-locked mode\n",
-                         profile_.tracker.host.c_str(),
-                         static_cast<unsigned>(profile_.tracker.port));
+            SHT_LOG_WARN("MusicPipeline",
+                         "Failed to (re)start tracker on " + profile_.tracker.host +
+                         ":" + std::to_string(profile_.tracker.port) +
+                         " — using head-locked mode");
         }
     }
 
     if (!engine_.start()) {
-        std::fprintf(stderr, "[MusicPipeline] Failed to start audio engine\n");
+        SHT_LOG_ERROR("MusicPipeline", "Failed to start audio engine");
         if (tracker_) tracker_->stop();
         return false;
     }
 
-    std::fprintf(stderr, "[MusicPipeline] Running  profile=%s  tracking=%s\n",
-                 profile_.id.c_str(),
-                 profile_.tracker.enabled ? "on" : "off");
+    SHT_LOG_INFO("MusicPipeline",
+                 "Running  profile=" + profile_.id +
+                 "  tracking=" + (profile_.tracker.enabled ? "on" : "off"));
     return true;
 }
 
@@ -124,6 +125,7 @@ PipelineStatus MusicModePipeline::status() const {
     // trackerActive reflects whether the tracker socket is live.
     s.trackerActive  = tracker_ != nullptr && tracker_->isRunning();
     s.lastCallbackMs = engine_.lastCallbackMs();
+    s.dropoutCount   = engine_.dropoutCount();
     s.activePresetId = profile_.activePresetId;
     return s;
 }
@@ -131,9 +133,9 @@ PipelineStatus MusicModePipeline::status() const {
 void MusicModePipeline::startTracker(const std::string& host, int port) {
     if (tracker_ && !tracker_->isRunning()) {
         if (!tracker_->start(host, static_cast<uint16_t>(port))) {
-            std::fprintf(stderr,
-                         "[MusicPipeline] startTracker: failed to bind on %s:%d\n",
-                         host.c_str(), port);
+            SHT_LOG_WARN("MusicPipeline",
+                         "startTracker: failed to bind on " + host +
+                         ":" + std::to_string(port));
         }
     }
 }

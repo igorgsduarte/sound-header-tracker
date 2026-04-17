@@ -41,10 +41,30 @@ ApplicationWindow {
         height: container.height
     }
 
-    // Open setup wizard on startup if no device is configured.
+    // Splash/validation overlay — covers the whole window during startup checks.
+    SplashOverlay {
+        id: splashOverlay
+        bridge: root.bridge
+        parent: container
+        anchors.fill: parent
+        z: 20
+    }
+
+    // Open setup wizard on startup if no device is configured, or if the state
+    // machine detected blocking issues and transitioned to GuidedSetup.
     Component.onCompleted: {
-        if (!bridge.configValid) {
+        if (!bridge.configValid || bridge.appState === "guided-setup") {
             setupWizard.open()
+        }
+    }
+
+    // React to runtime state transitions (e.g. safe-mode after a pipeline crash).
+    Connections {
+        target: bridge
+        function onAppStateChanged() {
+            if (bridge.appState === "guided-setup") {
+                setupWizard.open()
+            }
         }
     }
 
@@ -297,6 +317,19 @@ ApplicationWindow {
                 }
             }
 
+            // Tracker-loss warning — bottom-centre of canvas
+            Text {
+                anchors {
+                    bottom:           parent.bottom
+                    horizontalCenter: parent.horizontalCenter
+                    bottomMargin:     6
+                }
+                visible:        bridge.pipelineRunning && bridge.trackingEnabled && !bridge.trackerReceivingData
+                text:           "OpenTrack not detected — head-locked"
+                color:          "#FFC107"
+                font.pixelSize: 9
+            }
+
             // Pipeline running indicator — bottom-right
             Rectangle {
                 anchors {
@@ -318,7 +351,7 @@ ApplicationWindow {
             }
         }
 
-        // ── Status row (tracking / pipeline info) ─────────────────────────────
+        // ── Status row (DSP latency / dropout counter) ────────────────────────
         Item {
             id: statusRow
             anchors {
@@ -327,7 +360,17 @@ ApplicationWindow {
                 right:  parent.right
                 bottomMargin: 2
             }
-            height: 0   // collapsed — status is shown inside the canvas
+            height: bridge.pipelineRunning ? 18 : 0
+            visible: bridge.pipelineRunning
+            clip: true
+
+            Text {
+                anchors.centerIn: parent
+                text: "DSP: " + bridge.dspLatencyMs.toFixed(2) + " ms  |  Dropouts: " + bridge.dropoutCount
+                color: bridge.dropoutCount > 0 ? "#FFC107" : "#8E8E93"
+                font.pixelSize: 10
+                font.family: "monospace"
+            }
         }
 
         // ── Footer — mode toggle ──────────────────────────────────────────────

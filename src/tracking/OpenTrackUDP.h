@@ -22,6 +22,12 @@ public:
     // Thread-safe: read the latest orientation (degrees).
     [[nodiscard]] Orientation getOrientation() const noexcept;
 
+    // Thread-safe: the generation counter incremented with each received UDP packet.
+    // The audio callback uses this to detect tracker silence without locking.
+    [[nodiscard]] uint32_t lastPacketGeneration() const noexcept {
+        return orientationState_.generation.load(std::memory_order_relaxed);
+    }
+
     [[nodiscard]] bool isRunning() const noexcept { return running_.load(std::memory_order_acquire); }
 
 public:

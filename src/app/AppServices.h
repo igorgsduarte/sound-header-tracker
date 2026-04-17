@@ -6,6 +6,7 @@
 #include "app/Validation.h"
 #include "audio/DeviceManager.h"
 #include "ui/SpatialRadarViewModel.h"
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <vector>
@@ -17,6 +18,7 @@ struct PipelineStatus {
     bool        running        = false;
     bool        trackerActive  = false;
     double      lastCallbackMs = 0.0;
+    uint64_t    dropoutCount   = 0;
     std::string activePresetId;
     std::string lastError;
 };
