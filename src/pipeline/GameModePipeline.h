@@ -29,6 +29,9 @@ public:
     void stopTracker() override;
     void zeroTracker() noexcept override;
     void setSmoothingFactor(float v) noexcept override;
+    void setBypass(bool bypass) noexcept override;
+    [[nodiscard]] bool isBypassed() const noexcept override;
+    [[nodiscard]] std::string lastError() const override;
 
 private:
     AppProfile      profile_;

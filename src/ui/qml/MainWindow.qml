@@ -239,6 +239,7 @@ ApplicationWindow {
 
             VisualizationCanvas {
                 anchors.fill: parent
+                anchors.margins: 10
                 bridge: root.bridge
             }
 
@@ -278,64 +279,93 @@ ApplicationWindow {
             }
 
             // Tracking status indicator — bottom-left of canvas
-            Row {
+            Rectangle {
                 anchors {
                     bottom:       parent.bottom
                     left:         parent.left
                     margins:      8
                     bottomMargin: 6
                 }
-                spacing: 4
+                color: "#0F0F10CC"
+                radius: 8
+                implicitWidth: trackingControls.implicitWidth + 10
+                implicitHeight: trackingControls.implicitHeight + 4
 
-                // Tracking toggle button
-                IconButton {
-                    id: trackingBtn
-                    implicitWidth:  26
-                    implicitHeight: 26
-                    isActive:       bridge.trackingEnabled
-                    activeColor:    "#1C4A1C"
-                    inactiveColor:  "#1C1C1E"
-                    iconText:       "⊕"
-                    onClicked:      bridge.toggleTracking()
+                Row {
+                    id: trackingControls
+                    anchors.centerIn: parent
+                    spacing: 4
 
-                    ToolTip.visible: hovered
-                    ToolTip.text:    bridge.trackingEnabled ? "Disable head tracking" : "Enable head tracking"
-                    ToolTip.delay:   400
-                }
+                    // Tracking toggle button
+                    IconButton {
+                        id: trackingBtn
+                        implicitWidth:  26
+                        implicitHeight: 26
+                        isActive:       bridge.trackingEnabled
+                        activeColor:    "#1C4A1C"
+                        inactiveColor:  "#1C1C1E"
+                        iconText:       "⊕"
+                        onClicked:      bridge.toggleTracking()
 
-                // Tracker connection dot
-                Rectangle {
-                    width:  8
-                    height: 8
-                    radius: 4
-                    anchors.verticalCenter: parent.verticalCenter
-                    color: bridge.trackerReceivingData
-                               ? "#4CAF50"
-                               : (bridge.pipelineRunning ? "#FFC107" : "#555555")
+                        ToolTip.visible: hovered
+                        ToolTip.text:    bridge.trackingEnabled ? "Disable head tracking" : "Enable head tracking"
+                        ToolTip.delay:   400
+                    }
 
-                    ToolTip.visible: hoverHandler.hovered
-                    ToolTip.text:    bridge.trackerReceivingData
-                                         ? "Head tracking active (OpenTrack connected)"
-                                         : (bridge.pipelineRunning
-                                                ? "Waiting for OpenTrack data on port " + bridge.trackerPort
-                                                : "Start audio processing first")
-                    ToolTip.delay:   400
+                    // Tracker connection dot
+                    Rectangle {
+                        width:  8
+                        height: 8
+                        radius: 4
+                        anchors.verticalCenter: parent.verticalCenter
+                        color: {
+                            if (!bridge.pipelineRunning || !bridge.trackingEnabled) return "#555555"
+                            if (bridge.trackerQuality === "green") return "#4CAF50"
+                            if (bridge.trackerQuality === "yellow") return "#FFC107"
+                            return "#FF5252"
+                        }
 
-                    HoverHandler { id: hoverHandler }
+                        ToolTip.visible: hoverHandler.hovered
+                        ToolTip.text: {
+                            if (!bridge.pipelineRunning) return "Start audio processing first"
+                            if (!bridge.trackingEnabled) return "Head tracking disabled"
+                            if (bridge.trackerQuality === "green")
+                                return "OpenTrack stable (" + bridge.trackerUpdateRateHz.toFixed(1) + " Hz)"
+                            if (bridge.trackerQuality === "yellow")
+                                return "OpenTrack unstable (" + bridge.trackerUpdateRateHz.toFixed(1) + " Hz)"
+                            return "OpenTrack missing/low-rate (" + bridge.trackerUpdateRateHz.toFixed(1) + " Hz)"
+                        }
+                        ToolTip.delay:   400
+
+                        HoverHandler { id: hoverHandler }
+                    }
                 }
             }
 
-            // Tracker-loss warning — bottom-centre of canvas
-            Text {
+            // Tracker-loss warning badge
+            Rectangle {
                 anchors {
-                    bottom:           parent.bottom
+                    top:              parent.top
                     horizontalCenter: parent.horizontalCenter
-                    bottomMargin:     6
+                    topMargin:        8
                 }
-                visible:        bridge.pipelineRunning && bridge.trackingEnabled && !bridge.trackerReceivingData
-                text:           "OpenTrack not detected — head-locked"
-                color:          "#FFC107"
-                font.pixelSize: 9
+                visible:        bridge.pipelineRunning && bridge.trackingEnabled && bridge.trackerQuality === "red"
+                color:          "#0F0F10D0"
+                radius:         8
+                border.width:   1
+                border.color:   bridge.trackerUpdateRateHz > 0.0 ? "#FFC107" : "#FF5252"
+                implicitWidth:  warningText.implicitWidth + 12
+                implicitHeight: warningText.implicitHeight + 4
+
+                Text {
+                    id: warningText
+                    anchors.centerIn: parent
+                    text: bridge.trackerUpdateRateHz > 0.0
+                        ? "OpenTrack rate low (" + bridge.trackerUpdateRateHz.toFixed(1) + " Hz)"
+                        : "OpenTrack not detected — head-locked"
+                    color: bridge.trackerUpdateRateHz > 0.0 ? "#FFC107" : "#FF5252"
+                    font.pixelSize: 9
+                }
             }
 
             // Pipeline running indicator — bottom-right
@@ -346,10 +376,18 @@ ApplicationWindow {
                     margins:      8
                     bottomMargin: 6
                 }
-                width:  8
-                height: 8
-                radius: 4
-                color: bridge.pipelineRunning ? "#4CAF50" : "#555555"
+                width:  22
+                height: 22
+                radius: 8
+                color: "#0F0F10CC"
+
+                Rectangle {
+                    anchors.centerIn: parent
+                    width:  8
+                    height: 8
+                    radius: 4
+                    color: bridge.pipelineRunning ? "#4CAF50" : "#555555"
+                }
 
                 ToolTip.visible: pipelineHover.hovered
                 ToolTip.text:    bridge.pipelineRunning ? "Audio pipeline running" : "Audio pipeline stopped"
@@ -374,10 +412,16 @@ ApplicationWindow {
 
             Text {
                 anchors.centerIn: parent
-                text: "DSP: " + bridge.dspLatencyMs.toFixed(2) + " ms \u2014 Dropouts: " + bridge.dropoutCount
-                color: bridge.dropoutCount > 0 ? "#FFC107" : "#8E8E93"
+                text: "DSP: " + bridge.dspLatencyMs.toFixed(2) + " ms (" + bridge.dspLoadPercent.toFixed(0)
+                      + "%) \u2014 Dropouts: " + bridge.dropoutCount
+                color: bridge.dspLoadPercent > 100
+                           ? "#FF5252"
+                           : ((bridge.dspLoadPercent > 80 || bridge.dropoutCount > 0) ? "#FFC107" : "#8E8E93")
                 font.pixelSize: 10
                 font.family: "monospace"
+                width: parent.width - 20
+                horizontalAlignment: Text.AlignHCenter
+                elide: Text.ElideRight
             }
         }
 

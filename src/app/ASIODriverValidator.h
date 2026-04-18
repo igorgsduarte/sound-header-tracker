@@ -29,6 +29,11 @@ public:
     [[nodiscard]] ValidationReport validateDeviceManager(
         const DeviceManager& dm,
         const std::string&   driverName) const;
+
+    // Validate that the selected ASIO COM driver can be instantiated and queried
+    // for an IASIO-compatible interface.
+    [[nodiscard]] ValidationReport validateInstantiation(
+        const std::string& driverName) const;
 };
 
 } // namespace sht

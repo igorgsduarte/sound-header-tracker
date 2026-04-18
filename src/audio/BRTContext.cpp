@@ -70,6 +70,7 @@ struct BRTContext::Impl {
     bool   initialized  = false;
     bool   hrtfLoaded   = false;
     bool   usingFallback = true;
+    std::string lastError;
 };
 
 #else
@@ -79,6 +80,7 @@ struct BRTContext::Impl {
     bool initialized  = false;
     bool hrtfLoaded   = false;
     bool usingFallback = true;
+    std::string lastError;
 };
 
 #endif // SHT_HAS_BRT
@@ -93,9 +95,14 @@ BRTContext::~BRTContext() = default;
 bool BRTContext::initialize(double sampleRate, int bufferSize) {
 #ifndef SHT_HAS_BRT
     (void)sampleRate; (void)bufferSize;
+    impl_->lastError = "BRT support is not available in this build.";
     return false;
 #else
+    impl_->lastError.clear();
     impl_->bufferSize = bufferSize;
+    impl_->hrtfLoaded = false;
+    impl_->usingFallback = true;
+    impl_->hrtf.reset();
 
     // ── Global parameters ────────────────────────────────────────────────────
     impl_->globalParams.SetSampleRate(static_cast<float>(sampleRate));
@@ -107,6 +114,7 @@ bool BRTContext::initialize(double sampleRate, int bufferSize) {
     impl_->manager.EndSetup();
 
     if (!impl_->listener) {
+        impl_->lastError = "Failed to create BRT listener.";
         std::fprintf(stderr, "[BRTContext] Failed to create BRT listener\n");
         return false;
     }
@@ -125,6 +133,7 @@ bool BRTContext::initialize(double sampleRate, int bufferSize) {
     impl_->manager.EndSetup();
 
     if (!impl_->listenerModel) {
+        impl_->lastError = "Failed to create BRT listener model.";
         std::fprintf(stderr, "[BRTContext] Failed to create BRT listener model\n");
         return false;
     }
@@ -154,6 +163,7 @@ bool BRTContext::initialize(double sampleRate, int bufferSize) {
         impl_->manager.EndSetup();
 
         if (!impl_->sources[ch]) {
+            impl_->lastError = "Failed to create BRT source model.";
             std::fprintf(stderr, "[BRTContext] Failed to create source %d\n", ch);
             return false;
         }
@@ -176,6 +186,7 @@ bool BRTContext::initialize(double sampleRate, int bufferSize) {
     impl_->outBufR.resize(static_cast<std::size_t>(bufferSize), 0.0f);
 
     impl_->initialized = true;
+    impl_->lastError.clear();
     std::fprintf(stderr, "[BRTContext] Initialized — sr=%.0f buf=%d\n", sampleRate,
                  bufferSize);
     return true;
@@ -187,9 +198,14 @@ bool BRTContext::initialize(double sampleRate, int bufferSize) {
 bool BRTContext::loadSOFA(const std::string& path) {
 #ifndef SHT_HAS_BRT
     (void)path;
+    impl_->lastError = "BRT support is not available in this build.";
     return false;
 #else
-    if (!impl_->initialized || !impl_->listenerModel) return false;
+    impl_->lastError.clear();
+    if (!impl_->initialized || !impl_->listenerModel) {
+        impl_->lastError = "BRT context is not initialized.";
+        return false;
+    }
 
     auto hrtf = std::make_shared<BRTServices::CSphericalInterpolatedFIRTable>();
     bool loaded = false;
@@ -201,6 +217,10 @@ bool BRTContext::loadSOFA(const std::string& path) {
         BRTServices::TEXTRAPOLATION_METHOD::nearest_point);
 
     if (!loaded) {
+        impl_->hrtf.reset();
+        impl_->hrtfLoaded = false;
+        impl_->usingFallback = true;
+        impl_->lastError = "Failed to load SOFA file: " + path;
         std::fprintf(stderr, "[BRTContext] SOFA load failed: %s\n", path.c_str());
         return false;
     }
@@ -212,6 +232,7 @@ bool BRTContext::loadSOFA(const std::string& path) {
     impl_->hrtf         = hrtf;  // keep reference so SetHeadRadius can be called later
     impl_->hrtfLoaded   = true;
     impl_->usingFallback = false;
+    impl_->lastError.clear();
     std::fprintf(stderr, "[BRTContext] HRTF loaded from SOFA: %s\n", path.c_str());
     return true;
 #endif
@@ -279,11 +300,14 @@ void BRTContext::updateListenerOrientation(float yawDeg, float pitchDeg,
     if (!impl_->listener) return;
 
     constexpr float kDeg2Rad = static_cast<float>(std::numbers::pi) / 180.0f;
-    const float yaw   = yawDeg   * kDeg2Rad;
-    const float pitch = pitchDeg * kDeg2Rad;
-    const float roll  = rollDeg  * kDeg2Rad;
+    // BRT FromYawPitchRoll: yaw+ = rotate RIGHT (CW from above in x=front,y=left,z=up).
+    // SHT convention:       yaw+ = rotate LEFT.
+    // Negate yaw to align the two conventions so world-anchored audio tracks correctly.
+    const float yaw   = -yawDeg  * kDeg2Rad;
+    const float pitch =  pitchDeg * kDeg2Rad;
+    const float roll  =  rollDeg  * kDeg2Rad;
 
-    // BRT convention: yaw positive = rotate left (same as OpenTrack)
+    // Construct the listener quaternion and apply it.
     const Common::CQuaternion q = Common::CQuaternion::FromYawPitchRoll(yaw, pitch, roll);
     Common::CTransform t;
     t.SetPosition(Common::CVector3(0.0f, 0.0f, 0.0f));
@@ -356,6 +380,10 @@ bool BRTContext::isHRTFLoaded() const noexcept {
 
 bool BRTContext::isUsingFallback() const noexcept {
     return impl_->usingFallback;
+}
+
+const std::string& BRTContext::lastError() const noexcept {
+    return impl_->lastError;
 }
 
 } // namespace sht

@@ -91,8 +91,11 @@ Item {
             Flickable {
                 anchors.fill:       parent
                 anchors.margins:    12
+                contentWidth:       width
                 contentHeight:      formLayout.implicitHeight
+                boundsBehavior:     Flickable.StopAtBounds
                 clip:               true
+                ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
 
                 ColumnLayout {
                     id: formLayout
@@ -161,55 +164,149 @@ Item {
                         }
                     }
 
-                    // WASAPI Exclusive Mode toggle
-                    RowLayout {
+                    // ── Backend de Áudio ──────────────────────────────────────
+                    Rectangle {
                         Layout.fillWidth: true
-                        spacing: 8
+                        color: "#2C2C2E"
+                        radius: 8
+                        implicitHeight: backendCol.implicitHeight + 16
+
+                        ColumnLayout {
+                            id: backendCol
+                            anchors { left: parent.left; right: parent.right; top: parent.top; margins: 10 }
+                            spacing: 6
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                Text {
+                                    text: "Backend de Áudio"
+                                    color: "#8E8E93"; font.pixelSize: 12; font.weight: Font.Medium
+                                    Layout.fillWidth: true
+                                }
+                                Text {
+                                    text: bridge.audioBackend === "asio"
+                                          ? "🟢 ASIO (FlexASIO)"
+                                          : "🟡 WASAPI"
+                                    color: bridge.audioBackend === "asio" ? "#4CAF50" : "#FFC107"
+                                    font.pixelSize: 12; font.weight: Font.Medium
+                                }
+                            }
+
+                            // "Usar FlexASIO" — FlexASIO installed but WASAPI currently active
+                            Button {
+                                visible: bridge.flexAsioInstalled && bridge.audioBackend !== "asio"
+                                Layout.fillWidth: true
+                                implicitHeight: 32
+                                text: "⚡  Usar FlexASIO (Recomendado)"
+
+                                background: Rectangle {
+                                    color:        parent.hovered ? "#5E35B1" : "#4A148C"
+                                    radius:       6
+                                    border.color: "#7B1FA2"
+                                    border.width: 1
+                                }
+                                contentItem: Text {
+                                    text: parent.text; color: "white"
+                                    font.pixelSize: 12; font.weight: Font.Medium
+                                    horizontalAlignment: Text.AlignHCenter
+                                    verticalAlignment:   Text.AlignVCenter
+                                }
+                                onClicked: bridge.activateFlexASIO()
+
+                                ToolTip.visible: hovered
+                                ToolTip.delay:   600
+                                ToolTip.text:    "Ativa o FlexASIO como backend de áudio.\n" +
+                                                 "Captura por loopback WASAPI sem driver virtual — sem eco."
+                            }
+
+                            // "Baixar FlexASIO" — not installed yet
+                            Button {
+                                visible: !bridge.flexAsioInstalled
+                                Layout.fillWidth: true
+                                implicitHeight: 32
+                                text: "⬇  Baixar FlexASIO"
+
+                                background: Rectangle {
+                                    color:        parent.hovered ? "#37474F" : "#263238"
+                                    radius:       6
+                                    border.color: "#455A64"
+                                    border.width: 1
+                                }
+                                contentItem: Text {
+                                    text: parent.text; color: "#90A4AE"
+                                    font.pixelSize: 12; font.weight: Font.Medium
+                                    horizontalAlignment: Text.AlignHCenter
+                                    verticalAlignment:   Text.AlignVCenter
+                                }
+                                onClicked: Qt.openUrlExternally(
+                                    "https://github.com/dechamps/FlexASIO/releases")
+
+                                ToolTip.visible: hovered
+                                ToolTip.delay:   600
+                                ToolTip.text:    "Abre o GitHub do FlexASIO para download e instalação.\n" +
+                                                 "Após instalar, clique em Refresh e reinicie o SHT."
+                            }
+
+                            Text {
+                                visible: bridge.audioBackend !== "asio"
+                                text: "FlexASIO elimina o eco: usa loopback sem precisar de driver virtual."
+                                color: "#8E8E93"; font.pixelSize: 10
+                                wrapMode: Text.WordWrap
+                                Layout.fillWidth: true
+                            }
+                        }
+                    }
+
+                    // WASAPI Exclusive Mode toggle (only relevant in WASAPI mode)
+                    RowLayout {
+                        visible: bridge.audioBackend !== "asio"
+                        Layout.fillWidth: true
+                        spacing: 10
+
+                        Text {
+                            Layout.fillWidth: true
+                            text: "WASAPI Exclusive Mode"
+                            color: exclusiveOutputSwitch.checked ? "#A78BFA" : "#8E8E93"
+                            font.pixelSize: 13
+                            wrapMode: Text.WordWrap
+                            HoverHandler { id: exclusiveHover }
+                            ToolTip.visible: exclusiveHover.hovered
+                            ToolTip.delay:   600
+                            ToolTip.text:    "Removes output from Windows mixer — prevents feedback loop.\n" +
+                                             "Requires headphones as a dedicated output device.\n" +
+                                             "Falls back to shared mode if the hardware rejects exclusive access."
+                        }
 
                         Switch {
                             id: exclusiveOutputSwitch
                             checked: bridge.exclusiveOutput
                             onToggled: bridge.setExclusiveOutput(checked)
-
-                            contentItem: Text {
-                                text: "WASAPI Exclusive Mode"
-                                color: exclusiveOutputSwitch.checked ? "#A78BFA" : "#8E8E93"
-                                font.pixelSize: 14
-                                leftPadding: exclusiveOutputSwitch.indicator.width + 8
-                                verticalAlignment: Text.AlignVCenter
-                            }
-
-                            ToolTip.visible: hovered
-                            ToolTip.delay:   600
-                            ToolTip.text:    "Removes output from Windows mixer — prevents feedback loop.\n" +
-                                             "Requires headphones as a dedicated output device.\n" +
-                                             "Falls back to shared mode if the hardware rejects exclusive access."
                         }
                     }
 
                     // Near-Field Attenuation toggle (BRT binaural)
                     RowLayout {
                         Layout.fillWidth: true
-                        spacing: 8
+                        spacing: 10
+
+                        Text {
+                            Layout.fillWidth: true
+                            text: "Near-Field Attenuation"
+                            color: nearFieldSwitch.checked ? "#A78BFA" : "#8E8E93"
+                            font.pixelSize: 13
+                            wrapMode: Text.WordWrap
+                            HoverHandler { id: nearFieldHover }
+                            ToolTip.visible: nearFieldHover.hovered
+                            ToolTip.delay:   600
+                            ToolTip.text:    "Enables distance-based ILD compensation for sources at ~0.70 m.\n" +
+                                             "Applies only when BRT binaural engine is active (Games mode).\n" +
+                                             "Requires pipeline restart to take effect."
+                        }
 
                         Switch {
                             id: nearFieldSwitch
                             checked: bridge.nearFieldEnabled
                             onToggled: bridge.setNearFieldEnabled(checked)
-
-                            contentItem: Text {
-                                text: "Near-Field Attenuation"
-                                color: nearFieldSwitch.checked ? "#A78BFA" : "#8E8E93"
-                                font.pixelSize: 14
-                                leftPadding: nearFieldSwitch.indicator.width + 8
-                                verticalAlignment: Text.AlignVCenter
-                            }
-
-                            ToolTip.visible: hovered
-                            ToolTip.delay:   600
-                            ToolTip.text:    "Enables distance-based ILD compensation for sources at ~0.70 m.\n" +
-                                             "Applies only when BRT binaural engine is active (Games mode).\n" +
-                                             "Requires pipeline restart to take effect."
                         }
                     }
 
@@ -250,27 +347,27 @@ Item {
                     // ITD Simulation toggle (BRT binaural)
                     RowLayout {
                         Layout.fillWidth: true
-                        spacing: 8
+                        spacing: 10
 
-                        Switch {
-                            id: itdSwitch
-                            checked: bridge.itdEnabled
-                            onToggled: bridge.setItdEnabled(checked)
-
-                            contentItem: Text {
-                                text: "ITD Simulation"
-                                color: itdSwitch.checked ? "#A78BFA" : "#8E8E93"
-                                font.pixelSize: 14
-                                leftPadding: itdSwitch.indicator.width + 8
-                                verticalAlignment: Text.AlignVCenter
-                            }
-
-                            ToolTip.visible: hovered
+                        Text {
+                            Layout.fillWidth: true
+                            text: "ITD Simulation"
+                            color: itdSwitch.checked ? "#A78BFA" : "#8E8E93"
+                            font.pixelSize: 13
+                            wrapMode: Text.WordWrap
+                            HoverHandler { id: itdHover }
+                            ToolTip.visible: itdHover.hovered
                             ToolTip.delay:   600
                             ToolTip.text:    "Enables Interaural Time Difference (ITD) simulation.\n" +
                                              "When on, BRT applies the Woodworth spherical-head ITD model.\n" +
                                              "Disable to reduce CPU at the cost of localisation accuracy.\n" +
                                              "Applies only in BRT Games mode. Requires pipeline restart."
+                        }
+
+                        Switch {
+                            id: itdSwitch
+                            checked: bridge.itdEnabled
+                            onToggled: bridge.setItdEnabled(checked)
                         }
                     }
 
@@ -317,14 +414,22 @@ Item {
                                     ToolTip.visible: containsMouse
                                     ToolTip.delay:   600
                                     ToolTip.text:    index === 0
-                                        ? "Alta Qualidade: HRTF interpolation ativa.\nTransições suaves entre ângulos de medição. Maior uso de CPU."
-                                        : "Alta Performance: HRTF interpolation desativada.\nMenor uso de CPU; leves artefatos tímbricos em movimentos rápidos."
+                                        ? "Alta Qualidade: ativa apenas a interpolação entre medições HRTF.\nO renderizador continua em UPOLS (não alterna para IIR).\nAplica no modo Game/BRT e requer reinício do pipeline."
+                                        : "Alta Performance: desativa apenas a interpolação entre medições HRTF.\nO método de convolução permanece UPOLS (sem modo IIR).\nAplica no modo Game/BRT e requer reinício do pipeline."
 
                                     property bool containsMouse: false
                                     HoverHandler { onHoveredChanged: parent.containsMouse = hovered }
                                 }
                             }
                         }
+                    }
+
+                    Text {
+                        Layout.fillWidth: true
+                        wrapMode: Text.WordWrap
+                        text: "Absorção de ar: ainda não implementada nesta versão."
+                        color: "#8E8E93"
+                        font.pixelSize: 10
                     }
 
                     // Tracker host + port
@@ -363,15 +468,30 @@ Item {
                         Layout.fillWidth: true
                         spacing: 0
 
-                        Text { text: "HRTF file"; color: "#8E8E93"; font.pixelSize: 12 }
+                        Text { text: "HRTF / SOFA file"; color: "#8E8E93"; font.pixelSize: 12 }
 
                         Item { Layout.fillWidth: true }
 
-                        // Fallback indicator
                         Text {
-                            visible: bridge.hrtfUsingFallback
-                            text:    "Using synthetic fallback"
-                            color:   "#FFC107"
+                            text: {
+                                if (!bridge.pipelineRunning) return "Runtime: aguardando processamento"
+                                if (bridge.activeMode !== "game") return "Runtime: modo Music (legado)"
+                                if (bridge.hrtfRuntimeError !== "") return "Runtime: erro (fallback ativo)"
+                                if (bridge.sofaLoaded) return "Runtime: SOFA carregado"
+                                if (bridge.hrtfUsingFallback) return "Runtime: fallback sintético"
+                                return "Runtime: inicializando"
+                            }
+                            color: {
+                                if (!bridge.pipelineRunning || bridge.activeMode !== "game") return "#8E8E93"
+                                if (bridge.hrtfRuntimeError !== "") return "#FF5252"
+                                if (bridge.sofaLoaded) return "#4CAF50"
+                                if (bridge.hrtfUsingFallback) return "#FFC107"
+                                return "#8E8E93"
+                            }
+                            Layout.preferredWidth: 170
+                            Layout.maximumWidth: 190
+                            horizontalAlignment: Text.AlignRight
+                            elide: Text.ElideRight
                             font.pixelSize: 10
                         }
                     }
@@ -408,14 +528,28 @@ Item {
                         }
                     }
 
-                    // Synthetic HRTF note
                     Text {
-                        visible:        bridge.hrtfUsingFallback
                         Layout.fillWidth: true
-                        wrapMode:       Text.WordWrap
-                        text:           "No HRTF file selected. A built-in synthetic HRTF will be used. " +
-                                        "For best results, download a SOFA file from sofacoustics.org."
-                        color:          "#8E8E93"
+                        wrapMode: Text.WordWrap
+                        text: {
+                            if (bridge.activeMode !== "game")
+                                return "Runtime SOFA/BRT é aplicado apenas no modo Game."
+                            if (!bridge.pipelineRunning)
+                                return "Inicie o processamento para validar o arquivo SOFA em runtime."
+                            if (bridge.hrtfRuntimeError !== "")
+                                return "Falha de runtime: " + bridge.hrtfRuntimeError + " — fallback sintético ativo."
+                            if (bridge.sofaLoaded)
+                                return "SOFA carregado em runtime (BRT ativo)."
+                            if (bridge.hrtfUsingFallback)
+                                return "SOFA indisponível em runtime. Usando fallback sintético."
+                            return "Aguardando status do runtime."
+                        }
+                        color: {
+                            if (bridge.hrtfRuntimeError !== "") return "#FF8A80"
+                            if (bridge.sofaLoaded) return "#81C784"
+                            if (bridge.hrtfUsingFallback) return "#FFD54F"
+                            return "#8E8E93"
+                        }
                         font.pixelSize: 11
                     }
 
@@ -481,10 +615,12 @@ Item {
                         spacing: 8
 
                         ColumnLayout {
+                            Layout.fillWidth: true
                             spacing: 2
                             Text { text: "Timeout perda (ms)"; color: "#8E8E93"; font.pixelSize: 10 }
                             SpinBox {
                                 id: lossTimeoutSpinBox
+                                Layout.fillWidth: true
                                 from: 100; to: 5000; stepSize: 50
                                 value: bridge.trackerLossTimeoutMs
                                 editable: true
@@ -504,10 +640,12 @@ Item {
                         }
 
                         ColumnLayout {
+                            Layout.fillWidth: true
                             spacing: 2
                             Text { text: "Duração retorno (ms)"; color: "#8E8E93"; font.pixelSize: 10 }
                             SpinBox {
                                 id: returnToNeutralSpinBox
+                                Layout.fillWidth: true
                                 from: 200; to: 10000; stepSize: 100
                                 value: bridge.trackerReturnToNeutralMs
                                 editable: true
@@ -614,6 +752,7 @@ Item {
                                     font.weight: Font.Bold
                                 }
                                 Text {
+                                    Layout.fillWidth: true
                                     text: {
                                         if (bridge.virtualDeviceStatus === "ok")
                                             return "Virtual audio cable detected"
@@ -621,6 +760,7 @@ Item {
                                             return "Virtual cable has insufficient channels (< 8ch)"
                                         return "Virtual audio cable not found"
                                     }
+                                    wrapMode: Text.WordWrap
                                     color: "#CCCCCC"; font.pixelSize: 11
                                 }
                             }
@@ -634,9 +774,11 @@ Item {
                                     font.pixelSize: 13; font.weight: Font.Bold
                                 }
                                 Text {
+                                    Layout.fillWidth: true
                                     text: bridge.pipelineRunning
                                           ? "Audio pipeline running"
                                           : "Pipeline stopped (press ⏻ to start)"
+                                    wrapMode: Text.WordWrap
                                     color: "#CCCCCC"; font.pixelSize: 11
                                 }
                             }
@@ -645,28 +787,44 @@ Item {
                             RowLayout {
                                 spacing: 6
                                 Text {
-                                    text: bridge.trackerReceivingData ? "✓" : "○"
-                                    color: bridge.trackerReceivingData ? "#4CAF50" : "#FFC107"
+                                    text: bridge.trackerQuality === "green" ? "✓"
+                                          : (bridge.trackerQuality === "yellow" ? "◐" : "✗")
+                                    color: bridge.trackerQuality === "green" ? "#4CAF50"
+                                           : (bridge.trackerQuality === "yellow" ? "#FFC107" : "#FF5252")
                                     font.pixelSize: 13; font.weight: Font.Bold
                                 }
                                 Text {
-                                    text: bridge.trackerReceivingData
-                                          ? "OpenTrack connected (UDP active)"
-                                          : "Waiting for OpenTrack on port " + bridge.trackerPort
+                                    Layout.fillWidth: true
+                                    text: {
+                                        if (!bridge.pipelineRunning) return "Pipeline parado (inicie para medir taxa UDP)"
+                                        if (!bridge.trackingEnabled) return "Head tracking desativado"
+                                        if (bridge.trackerQuality === "green")
+                                            return "OpenTrack estável (" + bridge.trackerUpdateRateHz.toFixed(1) + " Hz)"
+                                        if (bridge.trackerQuality === "yellow")
+                                            return "OpenTrack com taxa reduzida (" + bridge.trackerUpdateRateHz.toFixed(1) + " Hz)"
+                                        return "OpenTrack sem dados suficientes (" + bridge.trackerUpdateRateHz.toFixed(1) + " Hz)"
+                                    }
+                                    wrapMode: Text.WordWrap
                                     color: "#CCCCCC"; font.pixelSize: 11
                                 }
                             }
 
-                            // Driver
+                            // FlexASIO / backend
                             RowLayout {
                                 spacing: 6
                                 Text {
-                                    text: bridge.driverInstalled ? "✓" : "○"
-                                    color: bridge.driverInstalled ? "#4CAF50" : "#8E8E93"
+                                    text: bridge.audioBackend === "asio" ? "✓" : (bridge.flexAsioInstalled ? "○" : "✗")
+                                    color: bridge.audioBackend === "asio" ? "#4CAF50" : (bridge.flexAsioInstalled ? "#FFC107" : "#FF5252")
                                     font.pixelSize: 13; font.weight: Font.Bold
                                 }
                                 Text {
-                                    text: bridge.driverStatus
+                                    Layout.fillWidth: true
+                                    text: bridge.audioBackend === "asio"
+                                          ? "FlexASIO ativo (ASIO)"
+                                          : (bridge.flexAsioInstalled
+                                             ? "FlexASIO instalado — clique em ⚡ para ativar"
+                                             : "FlexASIO não instalado — WASAPI em uso")
+                                    wrapMode: Text.WordWrap
                                     color: "#CCCCCC"; font.pixelSize: 11
                                 }
                             }
@@ -674,8 +832,19 @@ Item {
                             // DSP latency (only when running)
                             Text {
                                 visible: bridge.pipelineRunning
+                                Layout.fillWidth: true
+                                wrapMode: Text.WordWrap
                                 text: "DSP latency: " + bridge.dspLatencyMs.toFixed(2) + " ms"
-                                color: "#8E8E93"; font.pixelSize: 10
+                                    + "  |  Carga: " + bridge.dspLoadPercent.toFixed(0) + "%"
+                                color: bridge.dspLoadPercent > 100 ? "#FF5252"
+                                       : (bridge.dspLoadPercent > 80 ? "#FFC107" : "#8E8E93")
+                                font.pixelSize: 10
+                            }
+                            Text {
+                                visible: bridge.pipelineRunning && bridge.dspLoadPercent > 80
+                                text: "⚠ Carga DSP acima de 80% do buffer."
+                                color: bridge.dspLoadPercent > 100 ? "#FF5252" : "#FFC107"
+                                font.pixelSize: 10
                             }
                         }
                     }

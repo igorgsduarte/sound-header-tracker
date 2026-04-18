@@ -4,6 +4,8 @@
 
 #include <QString>
 #include <QVariantMap>
+#include <algorithm>
+#include <cmath>
 
 namespace sht {
 
@@ -207,15 +209,39 @@ bool AppBridge::pipelineRunning() const {
 }
 
 bool AppBridge::hrtfUsingFallback() const {
-    return controller_->config().engine.hrtfPath.empty();
+    return controller_->pipelineStatus().hrtfUsingFallback;
+}
+
+bool AppBridge::brtAvailable() const {
+    return controller_->pipelineStatus().brtAvailable;
+}
+
+bool AppBridge::brtActive() const {
+    return controller_->pipelineStatus().brtActive;
+}
+
+bool AppBridge::sofaLoaded() const {
+    return controller_->pipelineStatus().sofaLoaded;
+}
+
+QString AppBridge::hrtfRuntimeError() const {
+    return QString::fromStdString(controller_->pipelineStatus().lastError);
 }
 
 bool AppBridge::driverInstalled() const {
-    return controller_->driverManager().isInstalled();
+    return controller_->driverManager().isFlexASIOInstalled();
 }
 
 QString AppBridge::driverStatus() const {
-    return QString::fromStdString(controller_->driverManager().statusDescription());
+    return QString::fromStdString(controller_->driverManager().flexASIOStatusDescription());
+}
+
+QString AppBridge::audioBackend() const {
+    return QString::fromStdString(controller_->config().engine.audioBackend);
+}
+
+bool AppBridge::flexAsioInstalled() const {
+    return controller_->driverManager().isFlexASIOInstalled();
 }
 
 QString AppBridge::lastError() const {
@@ -241,8 +267,27 @@ double AppBridge::dspLatencyMs() const {
     return controller_->pipelineStatus().lastCallbackMs;
 }
 
+double AppBridge::dspLoadPercent() const {
+    const double sr = controller_->config().engine.sampleRate;
+    const int bs = controller_->config().engine.bufferSize;
+    if (sr <= 0.0 || bs <= 0) return 0.0;
+
+    const double bufferDurationMs = (1000.0 * static_cast<double>(bs)) / sr;
+    if (bufferDurationMs <= 0.0) return 0.0;
+
+    return std::max(0.0, (dspLatencyMs() / bufferDurationMs) * 100.0);
+}
+
 quint64 AppBridge::dropoutCount() const {
     return static_cast<quint64>(controller_->pipelineStatus().dropoutCount);
+}
+
+double AppBridge::trackerUpdateRateHz() const {
+    return trackerUpdateRateHz_;
+}
+
+QString AppBridge::trackerQuality() const {
+    return trackerQuality_;
 }
 
 // ── Invokable methods ─────────────────────────────────────────────────────────
@@ -273,9 +318,24 @@ void AppBridge::toggleTracking() {
         controller_->startTrackerOnPipeline();
     } else {
         controller_->stopTrackerOnPipeline();
+        if (trackerReceivingData_) {
+            trackerReceivingData_ = false;
+            emit trackerReceivingDataChanged();
+        }
+        bool trackingStateChanged = false;
+        if (trackerUpdateRateHz_ != 0.0) {
+            trackerUpdateRateHz_ = 0.0;
+            trackingStateChanged = true;
+        }
+        if (trackerQuality_ != QStringLiteral("red")) {
+            trackerQuality_ = QStringLiteral("red");
+            trackingStateChanged = true;
+        }
+        if (trackingStateChanged) {
+            emit trackingQualityChanged();
+        }
     }
     emit trackingEnabledChanged();
-    emit trackerReceivingDataChanged();
 }
 
 void AppBridge::zeroTracker() {
@@ -466,6 +526,22 @@ void AppBridge::dismissError() {
     }
 }
 
+void AppBridge::activateFlexASIO() {
+    if (!controller_->activateFlexASIO()) {
+        setLastError(QString::fromStdString(controller_->lastError()));
+        appState_ = QStringLiteral("error");
+        emit appStateChanged();
+    } else {
+        setLastError(QString{});
+        appState_ = QStringLiteral("ready");
+        emit appStateChanged();
+    }
+    emit audioBackendChanged();
+    emit processingEnabledChanged();
+    emit pipelineRunningChanged();
+    emit canEnableProcessingChanged();
+}
+
 // ── Radar timer ───────────────────────────────────────────────────────────────
 
 void AppBridge::startRadarTimer() {
@@ -476,19 +552,79 @@ void AppBridge::startRadarTimer() {
 void AppBridge::onRadarTick() {
     // Emit live status updates so QML stays in sync without explicit signals.
     const PipelineStatus ps = controller_->pipelineStatus();
+    const QString newRuntimeError =
+        (ps.running && !ps.lastError.empty()) ? QString::fromStdString(ps.lastError) : QString{};
+    if (newRuntimeError != runtimePipelineError_) {
+        const QString previousRuntimeError = runtimePipelineError_;
+        runtimePipelineError_ = newRuntimeError;
+        if (!runtimePipelineError_.isEmpty()) {
+            setLastError(runtimePipelineError_);
+        } else if (!previousRuntimeError.isEmpty() && lastError_ == previousRuntimeError) {
+            setLastError(QString{});
+        }
+    } else if (!runtimePipelineError_.isEmpty() && lastError_.isEmpty()) {
+        // Re-surface persistent runtime failures if the banner was dismissed.
+        setLastError(runtimePipelineError_);
+    }
 
-    // Detect whether OpenTrack is actively sending packets by checking whether
-    // the generation counter advanced since the last tick.
-    const bool nowReceiving = ps.trackerActive &&
-                              (ps.lastPacketGeneration != lastKnownGeneration_);
+    const bool activeTracking = ps.running && trackingEnabled_ && ps.trackerActive;
+    const uint32_t currentGeneration = ps.lastPacketGeneration;
+
+    if (!trackerRateWindow_.isValid()) {
+        trackerRateWindow_.start();
+        lastRateSampleGeneration_ = currentGeneration;
+    }
+
+    if (activeTracking) {
+        const qint64 elapsedMs = trackerRateWindow_.elapsed();
+        if (elapsedMs >= 500) {
+            const uint32_t packets = currentGeneration - lastRateSampleGeneration_;
+            const double newRate = (1000.0 * static_cast<double>(packets)) / static_cast<double>(elapsedMs);
+            const QString newQuality =
+                (newRate >= 45.0) ? QStringLiteral("green")
+                : (newRate >= 20.0) ? QStringLiteral("yellow")
+                                    : QStringLiteral("red");
+
+            const bool rateChanged = std::fabs(newRate - trackerUpdateRateHz_) > 0.25;
+            const bool qualityChanged = (newQuality != trackerQuality_);
+            trackerUpdateRateHz_ = newRate;
+            trackerQuality_ = newQuality;
+
+            if (rateChanged || qualityChanged) {
+                emit trackingQualityChanged();
+            }
+
+            trackerRateWindow_.restart();
+            lastRateSampleGeneration_ = currentGeneration;
+        }
+    } else {
+        bool trackingStateChanged = false;
+        if (trackerUpdateRateHz_ != 0.0) {
+            trackerUpdateRateHz_ = 0.0;
+            trackingStateChanged = true;
+        }
+        if (trackerQuality_ != QStringLiteral("red")) {
+            trackerQuality_ = QStringLiteral("red");
+            trackingStateChanged = true;
+        }
+        if (trackingStateChanged) {
+            emit trackingQualityChanged();
+        }
+        trackerRateWindow_.restart();
+        lastRateSampleGeneration_ = currentGeneration;
+    }
+
+    const bool nowReceiving = activeTracking &&
+                              ((currentGeneration != lastKnownGeneration_) || trackerUpdateRateHz_ >= 1.0);
     if (nowReceiving != trackerReceivingData_) {
         trackerReceivingData_ = nowReceiving;
         emit trackerReceivingDataChanged();
     }
-    lastKnownGeneration_ = ps.lastPacketGeneration;
+    lastKnownGeneration_ = currentGeneration;
 
     emit pipelineRunningChanged();
     emit dspLatencyMsChanged();
+    emit dspLoadPercentChanged();
     emit dropoutCountChanged();
 
     if (!controller_->isSpatialRadarEnabled()) {

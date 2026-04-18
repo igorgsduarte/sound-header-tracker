@@ -24,15 +24,16 @@ When `extern/flexasio/FlexASIO-setup.exe` exists, the NSIS installer will:
 
 ## FlexASIO configuration
 
-SHT writes a minimal `FlexASIO.toml` to `%APPDATA%\FlexASIO.toml` during the
+SHT writes a minimal `FlexASIO.toml` to `%USERPROFILE%\FlexASIO.toml` during the
 setup wizard to enable WASAPI loopback capture and select the user's headphone output:
 
 ```toml
 backend = "Windows WASAPI"
-bufferSizeSamples = 256
+bufferSizeSamples = 512
 
 [input]
-wasapi.loopback = true
+# Set by SHT to "<selected output device> [Loopback]"
+device = ""
 
 [output]
 # Set by SHT setup wizard to the user's selected output device

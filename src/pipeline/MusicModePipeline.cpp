@@ -128,10 +128,20 @@ bool MusicModePipeline::isBypassed() const noexcept {
     return engine_.isBypassed();
 }
 
+std::string MusicModePipeline::lastError() const {
+    return engine_.lastError();
+}
+
 PipelineStatus MusicModePipeline::status() const {
     PipelineStatus s;
     s.running        = engine_.isRunning();
     s.trackerActive  = externalTracker_ && externalTracker_->isRunning();
+    const BRTRuntimeStatus brt = engine_.brtStatus();
+    s.brtAvailable   = brt.available;
+    s.brtActive      = brt.active;
+    s.sofaLoaded     = brt.sofaLoaded;
+    s.hrtfUsingFallback = brt.usingFallback;
+    s.lastError      = brt.lastError;
     s.lastCallbackMs = engine_.lastCallbackMs();
     s.dropoutCount   = engine_.dropoutCount();
     s.activePresetId = profile_.activePresetId;

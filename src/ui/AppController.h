@@ -135,6 +135,11 @@ public:
     // Apply smoothing factor to the running pipeline without restarting audio.
     void updateSmoothingFactor(float v) noexcept;
 
+    // Switch to the ASIO/FlexASIO backend at runtime.
+    // Re-enumerates ASIO drivers, writes FlexASIO.toml, and restarts the pipeline.
+    // Returns false (and sets lastError_) when FlexASIO is not installed.
+    [[nodiscard]] bool activateFlexASIO();
+
     // Access the device manager (needed by presenters that enumerate devices).
     [[nodiscard]] DeviceManager& deviceManager() noexcept { return deviceMgr_; }
     [[nodiscard]] const DeviceManager& deviceManager() const noexcept { return deviceMgr_; }

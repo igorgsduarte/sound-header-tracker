@@ -3,6 +3,17 @@
 
 #include <algorithm>
 #include <cctype>
+#include <sstream>
+
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#include <objbase.h>
+#endif
+
+#ifdef SHT_HAS_ASIO
+#include "asio_iface.h"
+#endif
 
 namespace sht {
 
@@ -24,6 +35,46 @@ ValidationIssue makeAsioIssue(std::string code,
     i.remediation = std::move(remediation);
     return i;
 }
+
+std::string hrHex(long hr) {
+    std::ostringstream oss;
+    oss << "0x" << std::hex << std::uppercase << static_cast<unsigned>(hr);
+    return oss.str();
+}
+
+#ifdef SHT_HAS_ASIO
+constexpr GUID kIIDIASIOLegacy = {
+    0x47D6D9D4, 0xE949, 0x11D1, {0x86, 0xBA, 0x00, 0x60, 0x08, 0xCA, 0xAA, 0x53}
+};
+
+bool queryIASIO(IUnknown* unk, const CLSID& clsid, long& outHr, std::string& outIidLabel) {
+    using namespace asio_iface;
+    struct Candidate {
+        const GUID* iid;
+        const char* label;
+    };
+    const Candidate candidates[] = {
+        {&IID_IASIO, "IID_IASIO(8D538BD5...)"},
+        {&kIIDIASIOLegacy, "IID_IASIO(47D6D9D4...)"},
+        {&clsid, "CLSID-as-IID"},
+    };
+
+    outHr = E_NOINTERFACE;
+    outIidLabel.clear();
+    for (const auto& c : candidates) {
+        void* ptr = nullptr;
+        const HRESULT hr = unk->QueryInterface(*c.iid, &ptr);
+        if (SUCCEEDED(hr) && ptr) {
+            outIidLabel = c.label;
+            static_cast<asio_iface::IASIO*>(ptr)->Release();
+            outHr = hr;
+            return true;
+        }
+        outHr = hr;
+    }
+    return false;
+}
+#endif
 
 } // namespace
 
@@ -134,6 +185,95 @@ ValidationReport ASIODriverValidator::validateDeviceManager(
         "Run DeviceManager::refreshASIO() before validation, or install FlexASIO.",
         ValidationStatus::Failed, ValidationSeverity::Error));
     return report;
+}
+
+ValidationReport ASIODriverValidator::validateInstantiation(
+    const std::string& driverName) const {
+    ValidationReport report;
+
+#ifndef _WIN32
+    report.add(makeAsioIssue(
+        "asio.instantiation.not-supported",
+        "ASIO instantiation probe is only available on Windows.",
+        "Current platform does not support ASIO COM probing.",
+        "Use WASAPI on non-Windows platforms.",
+        ValidationStatus::Warning, ValidationSeverity::Warning));
+    return report;
+#else
+#ifndef SHT_HAS_ASIO
+    report.add(makeAsioIssue(
+        "asio.backend-not-compiled",
+        "ASIO backend is not compiled in this build.",
+        "SHT_HAS_ASIO is not defined, so ASIO COM probing is unavailable.",
+        "Build with extern/asio-sdk/asio_iface.h present.",
+        ValidationStatus::Failed, ValidationSeverity::Error));
+    return report;
+#else
+    ASIOContext ctx;
+    ctx.enumerate();
+
+    const std::string effectiveDriver = driverName.empty() ? "FlexASIO" : driverName;
+    const ASIODriverEntry* entry = ctx.findByName(effectiveDriver);
+    if (!entry) {
+        report.add(makeAsioIssue(
+            "asio.instantiation.driver-not-found",
+            "ASIO driver not found for instantiation probe: '" + effectiveDriver + "'.",
+            "Available drivers: " + ctx.driverListSummary() + ".",
+            "Install/select a valid ASIO driver.",
+            ValidationStatus::Failed, ValidationSeverity::Error));
+        return report;
+    }
+
+    CLSID clsid{};
+    std::wstring wclsid(entry->clsid.begin(), entry->clsid.end());
+    if (FAILED(CLSIDFromString(wclsid.c_str(), &clsid))) {
+        report.add(makeAsioIssue(
+            "asio.instantiation.invalid-clsid",
+            "Configured ASIO driver has an invalid CLSID.",
+            "Driver '" + effectiveDriver + "' CLSID='" + entry->clsid + "'.",
+            "Reinstall the driver so the registry CLSID is valid.",
+            ValidationStatus::Failed, ValidationSeverity::Error));
+        return report;
+    }
+
+    IUnknown* unk = nullptr;
+    const HRESULT hrCreate = CoCreateInstance(clsid, nullptr, CLSCTX_INPROC_SERVER,
+                                              IID_IUnknown, reinterpret_cast<void**>(&unk));
+    if (FAILED(hrCreate) || !unk) {
+        report.add(makeAsioIssue(
+            "asio.instantiation.cocreate-failed",
+            "ASIO COM instantiation failed for '" + effectiveDriver + "'.",
+            "CoCreateInstance(IUnknown) failed with HRESULT " + hrHex(hrCreate) + ".",
+            "Reinstall/update the ASIO driver and verify architecture compatibility (x64).",
+            ValidationStatus::Failed, ValidationSeverity::Error));
+        return report;
+    }
+
+    long qHr = E_NOINTERFACE;
+    std::string iidUsed;
+    const bool ok = queryIASIO(unk, clsid, qHr, iidUsed);
+    unk->Release();
+
+    if (!ok) {
+        report.add(makeAsioIssue(
+            "asio.instantiation.no-interface",
+            "ASIO driver instantiated but IASIO interface probe failed.",
+            "QueryInterface failed (last HRESULT " + hrHex(qHr) +
+                ") after trying IID_IASIO variants and CLSID-as-IID.",
+            "Use another driver version or update SHT ASIO interface probing.",
+            ValidationStatus::Failed, ValidationSeverity::Error));
+        return report;
+    }
+
+    report.add(makeAsioIssue(
+        "asio.instantiation.ok",
+        "ASIO driver COM probe succeeded: '" + effectiveDriver + "'.",
+        "Driver instantiated and IASIO-compatible interface acquired via " + iidUsed + ".",
+        "",
+        ValidationStatus::Passed, ValidationSeverity::Info));
+    return report;
+#endif
+#endif
 }
 
 } // namespace sht

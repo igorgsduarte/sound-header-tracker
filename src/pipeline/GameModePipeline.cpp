@@ -122,6 +122,12 @@ PipelineStatus GameModePipeline::status() const {
     PipelineStatus s;
     s.running        = engine_.isRunning();
     s.trackerActive  = externalTracker_ && externalTracker_->isRunning();
+    const BRTRuntimeStatus brt = engine_.brtStatus();
+    s.brtAvailable   = brt.available;
+    s.brtActive      = brt.active;
+    s.sofaLoaded     = brt.sofaLoaded;
+    s.hrtfUsingFallback = brt.usingFallback;
+    s.lastError      = brt.lastError;
     s.lastCallbackMs = engine_.lastCallbackMs();
     s.dropoutCount   = engine_.dropoutCount();
     s.activePresetId = profile_.activePresetId;
@@ -149,6 +155,18 @@ void GameModePipeline::zeroTracker() noexcept {
 
 void GameModePipeline::setSmoothingFactor(float v) noexcept {
     engine_.setSmoothingFactor(v);
+}
+
+void GameModePipeline::setBypass(bool bypass) noexcept {
+    engine_.setBypass(bypass);
+}
+
+bool GameModePipeline::isBypassed() const noexcept {
+    return engine_.isBypassed();
+}
+
+std::string GameModePipeline::lastError() const {
+    return engine_.lastError();
 }
 
 SpatialRadarViewModel GameModePipeline::spatialSnapshot() const {

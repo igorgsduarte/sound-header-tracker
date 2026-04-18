@@ -1,6 +1,7 @@
 #include <cstdio>
 
 #include "app/Config.h"
+#include "app/ASIODriverValidator.h"
 #include "audio/DeviceManager.h"
 #include "ui/AppController.h"
 #include "ui/AppStateMachine.h"
@@ -276,6 +277,13 @@ static void test_app_preferences_defaults() {
     EXPECT_TRUE(defaults.app.hotkeys.vkZeroTracker      == 0x7A);
 }
 
+static void test_asio_instantiation_validator_missing_driver_fails() {
+    ASIODriverValidator validator;
+    const ValidationReport report =
+        validator.validateInstantiation("NonExistentASIODriver_SHT_Test");
+    EXPECT_TRUE(report.hasBlockingIssues());
+}
+
 int main() {
     test_state_machine_transitions();
     test_splash_caches_validation_report();
@@ -298,6 +306,7 @@ int main() {
     test_config_safe_defaults_use_minus_one_devices();
     test_return_to_center_defaults();
     test_app_preferences_defaults();
+    test_asio_instantiation_validator_missing_driver_fails();
 
     std::fprintf(stdout,
                  "[startup_tests] passed=%d failed=%d\n",

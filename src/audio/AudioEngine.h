@@ -44,6 +44,14 @@ enum class AudioBackend {
     ASIO,
 };
 
+struct BRTRuntimeStatus {
+    bool        available     = false;
+    bool        active        = false;
+    bool        sofaLoaded    = false;
+    bool        usingFallback = false;
+    std::string lastError;
+};
+
 struct AudioConfig {
     double          sampleRate      = 48000.0;
     std::size_t     bufferSize      = 256;
@@ -159,6 +167,10 @@ public:
     // Active backend (set after open() succeeds).
     [[nodiscard]] AudioBackend activeBackend() const noexcept { return activeBackend_; }
 
+    // Human-readable description of the last open() failure. Empty on success.
+    [[nodiscard]] const std::string& lastError() const noexcept { return lastError_; }
+    [[nodiscard]] const BRTRuntimeStatus& brtStatus() const noexcept { return brtStatus_; }
+
 private:
     // WASAPI-specific helpers
     void audioThread();
@@ -228,6 +240,8 @@ private:
     std::atomic<double>   lastCallbackMs_{0.0};
     std::atomic<uint64_t> dropoutCount_{0};
     Timer                 callbackTimer_;
+    std::string           lastError_;  // set by open() on failure; cleared on success
+    BRTRuntimeStatus      brtStatus_;
 };
 
 } // namespace sht

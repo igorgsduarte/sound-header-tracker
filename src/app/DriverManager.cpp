@@ -15,6 +15,20 @@
 
 namespace sht {
 
+namespace {
+
+std::string tomlEscape(const std::string& value) {
+    std::string out;
+    out.reserve(value.size() + 8);
+    for (char ch : value) {
+        if (ch == '\\' || ch == '"') out.push_back('\\');
+        out.push_back(ch);
+    }
+    return out;
+}
+
+} // namespace
+
 // ─────────────────────────────────────────────────────────────────────────────
 // FlexASIO
 // ─────────────────────────────────────────────────────────────────────────────
@@ -95,14 +109,24 @@ bool DriverManager::writeFlexASIOConfig(
     const std::string& outputDeviceName,
     int                bufferSizeSamples) const noexcept {
 #ifdef _WIN32
-    char appDataPath[MAX_PATH] = {};
-    if (FAILED(SHGetFolderPathA(nullptr, CSIDL_APPDATA, nullptr, 0, appDataPath)))
+    char userProfilePath[MAX_PATH] = {};
+    if (FAILED(SHGetFolderPathA(nullptr, CSIDL_PROFILE, nullptr, 0, userProfilePath)))
         return false;
 
-    const std::string configPath = std::string(appDataPath) + "\\FlexASIO.toml";
+    const std::string configPath = std::string(userProfilePath) + "\\FlexASIO.toml";
 
     FILE* f = nullptr;
     if (fopen_s(&f, configPath.c_str(), "w") != 0 || !f) return false;
+
+    // WASAPI shared-mode streams require a minimum period of ~10 ms.
+    // At 48 kHz that is 480 samples; use 512 as a safe round-number floor.
+    // Values below this cause FlexASIO to fail during driver init.
+    constexpr int kMinFlexASIOBuffer = 512;
+    const int clampedBuffer = (bufferSizeSamples < kMinFlexASIOBuffer)
+                              ? kMinFlexASIOBuffer : bufferSizeSamples;
+
+    const std::string loopbackInputName =
+        outputDeviceName.empty() ? std::string{} : (outputDeviceName + " [Loopback]");
 
     // Write backend and loopback input section.
     std::fprintf(f,
@@ -111,14 +135,23 @@ bool DriverManager::writeFlexASIOConfig(
         "backend = \"Windows WASAPI\"\n"
         "bufferSizeSamples = %d\n\n"
         "[input]\n"
-        "# Loopback capture: SHT intercepts all audio going to the output device.\n"
-        "wasapi.loopback = true\n\n"
-        "[output]\n",
-        bufferSizeSamples);
+        "# Loopback capture from the selected output endpoint.\n",
+        clampedBuffer);
+
+    if (!loopbackInputName.empty()) {
+        const std::string escapedLoopback = tomlEscape(loopbackInputName);
+        std::fprintf(f, "device = \"%s\"\n\n", escapedLoopback.c_str());
+    } else {
+        std::fprintf(f,
+            "# Output device is system default; FlexASIO input default is used.\n\n");
+    }
+
+    std::fprintf(f, "[output]\n");
 
     if (!outputDeviceName.empty()) {
         // Direct output to the user-selected headphone device.
-        std::fprintf(f, "device = \"%s\"\n", outputDeviceName.c_str());
+        const std::string escapedOutput = tomlEscape(outputDeviceName);
+        std::fprintf(f, "device = \"%s\"\n", escapedOutput.c_str());
     }
     // When outputDeviceName is empty, no 'device' key → FlexASIO uses system default output.
 

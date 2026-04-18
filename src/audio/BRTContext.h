@@ -69,6 +69,7 @@ public:
     [[nodiscard]] bool isAvailable() const noexcept;
     [[nodiscard]] bool isHRTFLoaded() const noexcept;
     [[nodiscard]] bool isUsingFallback() const noexcept;
+    [[nodiscard]] const std::string& lastError() const noexcept;
 
 private:
     struct Impl;

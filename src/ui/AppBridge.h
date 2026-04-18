@@ -6,6 +6,7 @@
 #include "ui/AppStateMachine.h"
 
 #include <QObject>
+#include <QElapsedTimer>
 #include <QStringList>
 #include <QTimer>
 #include <QVariantList>
@@ -82,12 +83,20 @@ class AppBridge : public QObject {
     // True when the audio pipeline is actively running
     Q_PROPERTY(bool pipelineRunning READ pipelineRunning NOTIFY pipelineRunningChanged)
 
-    // True when no HRTF file is set and the engine will use its synthetic fallback
-    Q_PROPERTY(bool hrtfUsingFallback READ hrtfUsingFallback NOTIFY hrtfPathChanged)
+    // Runtime HRTF/BRT status from the active pipeline.
+    Q_PROPERTY(bool hrtfUsingFallback READ hrtfUsingFallback NOTIFY pipelineRunningChanged)
+    Q_PROPERTY(bool brtAvailable READ brtAvailable NOTIFY pipelineRunningChanged)
+    Q_PROPERTY(bool brtActive READ brtActive NOTIFY pipelineRunningChanged)
+    Q_PROPERTY(bool sofaLoaded READ sofaLoaded NOTIFY pipelineRunningChanged)
+    Q_PROPERTY(QString hrtfRuntimeError READ hrtfRuntimeError NOTIFY pipelineRunningChanged)
 
     // SHT Virtual Audio driver status
     Q_PROPERTY(bool driverInstalled READ driverInstalled NOTIFY driverInstalledChanged)
     Q_PROPERTY(QString driverStatus READ driverStatus    NOTIFY driverInstalledChanged)
+
+    // FlexASIO / audio backend
+    Q_PROPERTY(QString audioBackend    READ audioBackend    NOTIFY audioBackendChanged)
+    Q_PROPERTY(bool flexAsioInstalled  READ flexAsioInstalled NOTIFY audioBackendChanged)
 
     // Last pipeline or validation error message (empty when OK)
     Q_PROPERTY(QString lastError READ lastError NOTIFY lastErrorChanged)
@@ -100,6 +109,7 @@ class AppBridge : public QObject {
 
     // DSP callback latency in milliseconds
     Q_PROPERTY(double dspLatencyMs READ dspLatencyMs NOTIFY dspLatencyMsChanged)
+    Q_PROPERTY(double dspLoadPercent READ dspLoadPercent NOTIFY dspLoadPercentChanged)
 
     // Cumulative count of output-underflow callbacks since last pipeline start
     Q_PROPERTY(quint64 dropoutCount READ dropoutCount NOTIFY dropoutCountChanged)
@@ -111,6 +121,8 @@ class AppBridge : public QObject {
     Q_PROPERTY(float trackX     READ trackX     NOTIFY trackingDataChanged)
     Q_PROPERTY(float trackY     READ trackY     NOTIFY trackingDataChanged)
     Q_PROPERTY(float trackZ     READ trackZ     NOTIFY trackingDataChanged)
+    Q_PROPERTY(double trackerUpdateRateHz READ trackerUpdateRateHz NOTIFY trackingQualityChanged)
+    Q_PROPERTY(QString trackerQuality READ trackerQuality NOTIFY trackingQualityChanged)
 
 public:
     explicit AppBridge(AppConfig config, std::string configPath, QObject* parent = nullptr);
@@ -147,12 +159,19 @@ public:
     [[nodiscard]] bool        trackerReceivingData() const;
     [[nodiscard]] bool        pipelineRunning()      const;
     [[nodiscard]] bool        hrtfUsingFallback()    const;
+    [[nodiscard]] bool        brtAvailable()         const;
+    [[nodiscard]] bool        brtActive()            const;
+    [[nodiscard]] bool        sofaLoaded()           const;
+    [[nodiscard]] QString     hrtfRuntimeError()     const;
     [[nodiscard]] bool        driverInstalled()      const;
     [[nodiscard]] QString     driverStatus()         const;
+    [[nodiscard]] QString     audioBackend()         const;
+    [[nodiscard]] bool        flexAsioInstalled()    const;
     [[nodiscard]] QString     lastError()            const;
     [[nodiscard]] QString     virtualDeviceStatus()  const;
     [[nodiscard]] QString     appState()             const;
     [[nodiscard]] double      dspLatencyMs()         const;
+    [[nodiscard]] double      dspLoadPercent()       const;
     [[nodiscard]] quint64     dropoutCount()         const;
     [[nodiscard]] float       trackYaw()             const { return trackYaw_; }
     [[nodiscard]] float       trackPitch()           const { return trackPitch_; }
@@ -160,6 +179,8 @@ public:
     [[nodiscard]] float       trackX()               const { return trackX_; }
     [[nodiscard]] float       trackY()               const { return trackY_; }
     [[nodiscard]] float       trackZ()               const { return trackZ_; }
+    [[nodiscard]] double      trackerUpdateRateHz()  const;
+    [[nodiscard]] QString     trackerQuality()       const;
 
     // ── Invokable methods ─────────────────────────────────────────────────────
     Q_INVOKABLE void toggleProcessing();
@@ -187,6 +208,7 @@ public:
     Q_INVOKABLE void setMode(QString mode);
     Q_INVOKABLE void refreshDevices();
     Q_INVOKABLE void dismissError();
+    Q_INVOKABLE void activateFlexASIO();
 
 signals:
     void processingEnabledChanged();
@@ -217,9 +239,12 @@ signals:
     void configValidChanged();
     void driverInstalledChanged();
     void lastErrorChanged();
+    void audioBackendChanged();
     void appStateChanged();
     void dspLatencyMsChanged();
+    void dspLoadPercentChanged();
     void dropoutCountChanged();
+    void trackingQualityChanged();
 
     // Emitted at ~20 Hz when live tracking values update.
     void trackingDataChanged();
@@ -270,11 +295,16 @@ private:
     float   trackX_{0.0f};
     float   trackY_{0.0f};
     float   trackZ_{0.0f};
+    double  trackerUpdateRateHz_{0.0};
+    QString trackerQuality_{"red"};
+    QString runtimePipelineError_;
 
     // Cached generation counter from the last radar tick; used to detect
     // whether OpenTrack is actively sending packets (not just socket-bound).
     uint32_t lastKnownGeneration_{0};
+    uint32_t lastRateSampleGeneration_{0};
     bool     trackerReceivingData_{false};
+    QElapsedTimer trackerRateWindow_;
 
     QTimer radarTimer_;
 

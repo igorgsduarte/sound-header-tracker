@@ -73,6 +73,10 @@ void AudioEngine::setHRTF(const HRTFLoader& loader) {
 }
 
 bool AudioEngine::open(const AudioConfig& cfg, const DeviceManager& dm) {
+    lastError_.clear();
+    brtStatus_ = {};
+    brtStatus_.available = brtContext_.isAvailable();
+
     // ── ASIO backend dispatch ─────────────────────────────────────────────────
     if (cfg.backend == AudioBackend::ASIO) {
         if (!asioBackend_) {
@@ -90,15 +94,43 @@ bool AudioEngine::open(const AudioConfig& cfg, const DeviceManager& dm) {
         asioCfg.inputChannels  = cfg.inputChannels;
         asioCfg.outputChannels = cfg.outputChannels;
         asioCfg.loopbackInput  = true;
+        asioCfg.surround71Mode = (cfg.engineMode == AudioEngineMode::Surround71Binaural);
+        asioCfg.hrtfPath       = cfg.hrtfPath;
+        asioCfg.nearFieldEnabled         = cfg.nearFieldEnabled;
+        asioCfg.headCircumferenceCm      = cfg.headCircumferenceCm;
+        asioCfg.itdEnabled               = cfg.itdEnabled;
+        asioCfg.hrtfInterpolationEnabled = cfg.hrtfInterpolationEnabled;
+        asioCfg.lossTimeoutMs            = cfg.lossTimeoutMs;
+        asioCfg.returnToNeutralMs        = cfg.returnToNeutralMs;
 
         if (!asioBackend_->open(asioCfg)) {
-            SHT_LOG_ERROR("AudioEngine", "ASIO backend failed to open — falling back to WASAPI");
-            activeBackend_ = AudioBackend::WASAPI;
-            // Fall through to WASAPI path
-        } else {
-            activeBackend_ = AudioBackend::ASIO;
-            return true;
+            // ASIO was explicitly selected — do not silently fall back to WASAPI.
+            // In Game mode WASAPI would always hit the feedback-loop guard
+            // (no separate input device), replacing this real error with a
+            // misleading "feedback loop" message.
+            const std::string asioDetail = asioBackend_->lastError();
+            lastError_ =
+                "ASIO backend failed to open. "
+                "Verifique se o FlexASIO.toml em %USERPROFILE% está correto "
+                "e se o dispositivo de saída selecionado está disponível. "
+                "Detalhes: " + (asioDetail.empty() ? std::string("veja o console (stderr).")
+                                                   : asioDetail);
+            SHT_LOG_ERROR("AudioEngine", lastError_);
+            return false;
         }
+
+        const ASIOBRTRuntimeStatus& asioBrt = asioBackend_->brtStatus();
+        brtStatus_.available     = asioBrt.available;
+        brtStatus_.active        = asioBrt.active;
+        brtStatus_.sofaLoaded    = asioBrt.sofaLoaded;
+        brtStatus_.usingFallback = asioBrt.usingFallback;
+        brtStatus_.lastError     = asioBrt.lastError;
+        if (!brtStatus_.lastError.empty()) {
+            SHT_LOG_WARN("AudioEngine", "ASIO runtime: " + brtStatus_.lastError);
+        }
+
+        activeBackend_ = AudioBackend::ASIO;
+        return true;
     }
 
     activeBackend_ = AudioBackend::WASAPI;
@@ -200,9 +232,16 @@ bool AudioEngine::open(const AudioConfig& cfg, const DeviceManager& dm) {
             enumerator->Release();
             return false;
         }
+        SHT_LOG_INFO("AudioEngine",
+            "Capture: WASAPI loopback on output endpoint '" +
+            (outputInfo ? outputInfo->name : "default") + "'");
     } else {
         hr = enumerator->GetDevice(inputInfo->wasapiId.c_str(), &captureDevice_);
         captureIsRender = inputInfo->isRenderEndpoint;
+        SHT_LOG_INFO("AudioEngine",
+            std::string("Capture: ") +
+            (captureIsRender ? "loopback on render endpoint '" : "direct capture from '") +
+            inputInfo->name + "' (idx=" + std::to_string(cfg.inputDevice) + ")");
     }
     if (FAILED(hr) || !captureDevice_) {
         std::fprintf(stderr, "[AudioEngine] Open capture device failed: 0x%08X\n",
@@ -272,6 +311,10 @@ bool AudioEngine::open(const AudioConfig& cfg, const DeviceManager& dm) {
     } else {
         hr = enumerator->GetDefaultAudioEndpoint(eRender, eConsole, &renderDevice_);
     }
+    SHT_LOG_INFO("AudioEngine",
+        "Render: output device '" +
+        (outputInfo ? outputInfo->name : "default") + "'" +
+        (cfg.outputDevice >= 0 ? " (idx=" + std::to_string(cfg.outputDevice) + ")" : ""));
     enumerator->Release(); // no longer needed
     if (FAILED(hr) || !renderDevice_) {
         std::fprintf(stderr, "[AudioEngine] Open render device failed: 0x%08X\n",
@@ -305,9 +348,33 @@ bool AudioEngine::open(const AudioConfig& cfg, const DeviceManager& dm) {
         close(); return false;
     }
 
+    // Exclusive render is incompatible with WASAPI loopback capture on the same
+    // endpoint.  When the loopback capture client (shared-mode) is initialised on
+    // the same IMMDevice as the render client, calling Initialize(EXCLUSIVE) for
+    // render invalidates the loopback session — captureClient_->Start() will then
+    // fail with AUDCLNT_E_DEVICE_INVALIDATED.  Detect this case and force
+    // shared-mode render instead.
+    //
+    // "Same endpoint" cases:
+    //   1. inputInfo == nullptr  → capture IS the output endpoint (loopback on output).
+    //   2. inputInfo != nullptr && captureIsRender &&
+    //      inputInfo->wasapiId == outputInfo->wasapiId  → both point to same device.
+    const bool loopbackOnSameEndpoint =
+        captureIsRender &&
+        (!inputInfo ||  // default: loopback on the output device itself
+         (outputInfo &&
+          !inputInfo->wasapiId.empty() &&
+          inputInfo->wasapiId == outputInfo->wasapiId));
+
+    const bool forceSharedRender = loopbackOnSameEndpoint;
+    if (forceSharedRender && cfg.exclusiveOutput) {
+        SHT_LOG_WARN("AudioEngine",
+            "Capture/render share the same WASAPI endpoint; forcing shared render mode.");
+    }
+
     // Try exclusive mode when requested; fall back to shared mode.
     renderExclusive_ = false;
-    if (cfg.exclusiveOutput) {
+    if (cfg.exclusiveOutput && !forceSharedRender) {
         hr = renderClient_->Initialize(
             AUDCLNT_SHAREMODE_EXCLUSIVE,
             AUDCLNT_STREAMFLAGS_EVENTCALLBACK,
@@ -371,19 +438,37 @@ bool AudioEngine::open(const AudioConfig& cfg, const DeviceManager& dm) {
     smoothOrientation_  = {};
     ringWriteFrame_     = 0;
     ringReadFrame_      = 0;
+    brtStatus_ = {};
+    brtStatus_.available = brtContext_.isAvailable();
 
     // ── BRT binaural engine ───────────────────────────────────────────────────
-    if (brtContext_.isAvailable()) {
+    if (engineMode_ == AudioEngineMode::Surround71Binaural && brtContext_.isAvailable()) {
         if (brtContext_.initialize(cfg.sampleRate, static_cast<int>(cfg.bufferSize))) {
+            brtStatus_.active = true;
             brtContext_.setNearField(cfg.nearFieldEnabled);
             brtContext_.setITDEnabled(cfg.itdEnabled);
             brtContext_.setInterpolationEnabled(cfg.hrtfInterpolationEnabled);
-            if (!cfg.hrtfPath.empty())
-                brtContext_.loadSOFA(cfg.hrtfPath);
+            if (!cfg.hrtfPath.empty() && !brtContext_.loadSOFA(cfg.hrtfPath)) {
+                brtStatus_.lastError = brtContext_.lastError();
+                if (!brtStatus_.lastError.empty()) {
+                    SHT_LOG_WARN("AudioEngine", brtStatus_.lastError + " Using BRT fallback HRTF.");
+                }
+            }
             // Apply head radius for ITD (Woodworth model). Convert cm → metres.
             constexpr float kPi = 3.14159265358979f;
             brtContext_.setHeadRadius(cfg.headCircumferenceCm / (200.0f * kPi));
+            brtStatus_.sofaLoaded    = brtContext_.isHRTFLoaded();
+            brtStatus_.usingFallback = brtContext_.isUsingFallback();
+        } else {
+            brtStatus_.usingFallback = true;
+            brtStatus_.lastError = brtContext_.lastError();
+            if (brtStatus_.lastError.empty()) {
+                brtStatus_.lastError = "BRT initialization failed. Using legacy binaural path.";
+            }
+            SHT_LOG_WARN("AudioEngine", brtStatus_.lastError);
         }
+    } else if (engineMode_ == AudioEngineMode::Surround71Binaural) {
+        brtStatus_.usingFallback = true;
     }
 
     SHT_LOG_INFO("AudioEngine",
@@ -406,13 +491,17 @@ bool AudioEngine::start() {
     if (!captureClient_ || !renderClient_) return false;
     dropoutCount_.store(0, std::memory_order_relaxed);
 
-    if (FAILED(captureClient_->Start())) {
-        SHT_LOG_ERROR("AudioEngine", "Capture Start failed");
+    if (const HRESULT hrCS = captureClient_->Start(); FAILED(hrCS)) {
+        char buf[64];
+        std::snprintf(buf, sizeof(buf), " (hr=0x%08X)", static_cast<unsigned>(hrCS));
+        SHT_LOG_ERROR("AudioEngine", std::string("Capture Start failed") + buf);
         return false;
     }
-    if (FAILED(renderClient_->Start())) {
+    if (const HRESULT hrRS = renderClient_->Start(); FAILED(hrRS)) {
         captureClient_->Stop();
-        SHT_LOG_ERROR("AudioEngine", "Render Start failed");
+        char buf[64];
+        std::snprintf(buf, sizeof(buf), " (hr=0x%08X)", static_cast<unsigned>(hrRS));
+        SHT_LOG_ERROR("AudioEngine", std::string("Render Start failed") + buf);
         return false;
     }
 
@@ -567,7 +656,7 @@ void AudioEngine::processBlock(std::size_t frames, float* output) {
     // ── Encode → B-format → binaural stereo (fallback) ────────────────────────
     // When BRT engine is available and initialized, bypass Ambisonics+BinauralRenderer.
 #ifdef SHT_HAS_BRT
-    if (engineMode_ == AudioEngineMode::Surround71Binaural) {
+    if (engineMode_ == AudioEngineMode::Surround71Binaural && brtStatus_.active) {
         brtContext_.updateListenerOrientation(orientation.yaw, orientation.pitch,
                                               orientation.roll);
         brtContext_.process(expandedInput_, outLeft_, outRight_, frames);

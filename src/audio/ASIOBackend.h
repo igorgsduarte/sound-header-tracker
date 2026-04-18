@@ -17,6 +17,7 @@
 #include "audio/ASIOContext.h"
 #include "audio/Ambisonics.h"
 #include "audio/BinauralRenderer.h"
+#include "audio/BRTContext.h"
 #include "audio/DeviceManager.h"
 #include "hrtf/HRTFLoader.h"
 #include "tracking/OpenTrackUDP.h"
@@ -44,6 +45,25 @@ struct ASIOStreamConfig {
     int          inputChannels  = 8;   // channels to capture (loopback or physical)
     int          outputChannels = 2;   // always 2 (binaural stereo)
     bool         loopbackInput  = true; // capture system loopback (FlexASIO mode)
+    // true = 7.1 game path, false = stereo music path
+    bool         surround71Mode = true;
+    // BRT runtime options (applied when surround71Mode = true and BRT is available)
+    std::string  hrtfPath;
+    bool         nearFieldEnabled         = true;
+    float        headCircumferenceCm      = 57.0f;
+    bool         itdEnabled               = true;
+    bool         hrtfInterpolationEnabled = true;
+    // Tracker-loss recovery timing (milliseconds)
+    double       lossTimeoutMs            = 500.0;
+    double       returnToNeutralMs        = 1500.0;
+};
+
+struct ASIOBRTRuntimeStatus {
+    bool        available     = false;
+    bool        active        = false;
+    bool        sofaLoaded    = false;
+    bool        usingFallback = false;
+    std::string lastError;
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -86,6 +106,8 @@ public:
     [[nodiscard]] uint64_t dropoutCount() const noexcept {
         return dropoutCount_.load(std::memory_order_relaxed);
     }
+    [[nodiscard]] const std::string& lastError() const noexcept { return lastError_; }
+    [[nodiscard]] const ASIOBRTRuntimeStatus& brtStatus() const noexcept { return brtStatus_; }
 
     // Actual negotiated buffer size set by open() (may differ from requested).
     [[nodiscard]] int negotiatedBufferSize() const noexcept { return negotiatedBufferSize_; }
@@ -112,6 +134,7 @@ private:
     // Buffer info array — pre-allocated in open(), used in bufferSwitch.
     static constexpr int kMaxASIOChannels = 16;
     asio_iface::ASIOBufferInfo bufferInfos_[kMaxASIOChannels]{};
+    asio_iface::ASIOChannelInfo channelInfos_[kMaxASIOChannels]{};
     asio_iface::ASIOCallbacks  callbacks_{};
     int numInputChannels_{0};
     int numOutputChannels_{0};
@@ -134,6 +157,7 @@ private:
     // DSP objects (pre-allocated, no heap in callback).
     Ambisonics       ambisonics_;
     BinauralRenderer renderer_;
+    BRTContext       brtContext_;
 
     // Tracker
     OpenTrackUDP* tracker_{nullptr};
@@ -145,6 +169,9 @@ private:
     int    inputChannels_{8};
     int    negotiatedBufferSize_{256};
     double sampleRate_{48000.0};
+    bool   surround71Mode_{true};
+    uint64_t lossTimeoutSamples_{24000};       // 500 ms @ 48 kHz
+    uint64_t returnToNeutralSamples_{72000};   // 1500 ms @ 48 kHz
 
     std::atomic<bool>     running_{false};
     std::atomic<bool>     bypass_{false};
@@ -152,6 +179,8 @@ private:
     std::atomic<double>   lastCallbackMs_{0.0};
     std::atomic<uint64_t> dropoutCount_{0};
     Timer                 callbackTimer_;
+    std::string           lastError_;
+    ASIOBRTRuntimeStatus  brtStatus_;
 
     // ASIO requires a single global instance pointer for the static callbacks.
     // open() sets this; close() clears it. Not thread-safe across instances

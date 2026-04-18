@@ -8,7 +8,9 @@
 
 #include "app/Config.h"
 #include "app/ProfileModel.h"
+#include "audio/ASIOBackend.h"
 #include "audio/AudioEngine.h"
+#include "audio/BRTContext.h"
 #include "audio/DeviceManager.h"
 #include "pipeline/GameModePipeline.h"
 #include "pipeline/MusicModePipeline.h"
@@ -52,6 +54,17 @@ static AppProfile makeGameProfile() {
     return p;
 }
 
+static AppProfile makeGameStatusProbeProfile() {
+    AppProfile p = makeGameProfile();
+    p.id = "test-game-status";
+    p.audio.inputDevice = -1;
+    p.audio.outputDevice = -1;
+    // Force AudioEngine::open() to fail before touching real hardware while still
+    // populating runtime BRT availability in status().
+    p.audio.outputChannels = 3;
+    return p;
+}
+
 static AppProfile makeMusicProfile(int inputChannels) {
     AppProfile p;
     p.id   = "test-music";
@@ -71,10 +84,23 @@ static AppProfile makeMusicProfile(int inputChannels) {
     return p;
 }
 
+static AppProfile makeMusicStatusProbeProfile() {
+    AppProfile p = makeMusicProfile(2);
+    p.id = "test-music-status";
+    p.audio.inputDevice = -1;
+    p.audio.outputDevice = -1;
+    // Force AudioEngine::open() to fail before touching real hardware while still
+    // populating runtime BRT availability in status().
+    p.audio.outputChannels = 3;
+    return p;
+}
+
 static AppProfile makeASIOProfile() {
     AppProfile p = makeGameProfile();
     p.id   = "test-asio";
     p.name = "Test ASIO";
+    p.audio.inputDevice    = -1;
+    p.audio.outputDevice   = -1;
     p.audio.backend        = AudioBackend::ASIO;
     p.audio.asioDriverName = "NonExistentASIODriver_SHT_Test";
     return p;
@@ -102,6 +128,7 @@ static void test_game_pipeline_asio_invalid_driver_returns_false() {
     const bool ok = pipeline.prepare(makeASIOProfile(), dm);
     EXPECT_TRUE(!ok);
     EXPECT_TRUE(!pipeline.isRunning());
+    EXPECT_TRUE(!pipeline.lastError().empty());
 }
 
 static void test_asio_config_default_driver_name_is_flexasio() {
@@ -112,6 +139,23 @@ static void test_asio_config_default_driver_name_is_flexasio() {
     // asioDriverName is empty → AudioEngine will use "FlexASIO"
     EXPECT_TRUE(cfg.asioDriverName.empty());
     EXPECT_TRUE(cfg.backend == AudioBackend::ASIO);
+}
+
+static void test_asio_backend_reports_runtime_status_on_open_failure() {
+    ASIOBackend backend;
+    ASIOStreamConfig cfg;
+    cfg.driverName = "NonExistentASIODriver_SHT_Test";
+    cfg.surround71Mode = true;
+
+    const bool ok = backend.open(cfg);
+    EXPECT_TRUE(!ok);
+
+    const ASIOBRTRuntimeStatus s = backend.brtStatus();
+    EXPECT_TRUE(s.available == BRTContext{}.isAvailable());
+#ifndef SHT_HAS_ASIO
+    EXPECT_TRUE(s.usingFallback);
+    EXPECT_TRUE(!s.lastError.empty());
+#endif
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -140,8 +184,35 @@ static void test_game_pipeline_status_when_stopped() {
     GameModePipeline pipeline;
     const PipelineStatus s = pipeline.status();
     EXPECT_TRUE(!s.running);
+    EXPECT_TRUE(!s.trackerActive);
+    EXPECT_TRUE(!s.brtAvailable);
+    EXPECT_TRUE(!s.brtActive);
+    EXPECT_TRUE(!s.sofaLoaded);
+    EXPECT_TRUE(!s.hrtfUsingFallback);
+    EXPECT_TRUE(s.lastError.empty());
     EXPECT_TRUE(s.lastCallbackMs == 0.0);
     EXPECT_TRUE(s.dropoutCount == 0);
+    EXPECT_TRUE(s.lastPacketGeneration == 0u);
+}
+
+static void test_game_pipeline_status_reports_brt_fields_after_open_attempt() {
+    GameModePipeline pipeline;
+    OpenTrackUDP      tracker;
+    DeviceManager     dm;
+    pipeline.setExternalTracker(&tracker);
+
+    const bool ok = pipeline.prepare(makeGameStatusProbeProfile(), dm);
+    EXPECT_TRUE(!ok);
+
+    const PipelineStatus s = pipeline.status();
+    const bool expectedBrtAvailable = BRTContext{}.isAvailable();
+    EXPECT_TRUE(s.brtAvailable == expectedBrtAvailable);
+    EXPECT_TRUE(!s.brtActive);
+    EXPECT_TRUE(!s.sofaLoaded);
+    EXPECT_TRUE(!s.hrtfUsingFallback);
+    EXPECT_TRUE(s.lastError.empty());
+    EXPECT_TRUE(!s.trackerActive);
+    EXPECT_TRUE(s.lastPacketGeneration == 0u);
 }
 
 static void test_game_pipeline_wrong_input_channels_returns_false() {
@@ -195,7 +266,34 @@ static void test_music_pipeline_status_when_stopped() {
     const PipelineStatus s = pipeline.status();
     EXPECT_TRUE(!s.running);
     EXPECT_TRUE(!s.trackerActive);
+    EXPECT_TRUE(!s.brtAvailable);
+    EXPECT_TRUE(!s.brtActive);
+    EXPECT_TRUE(!s.sofaLoaded);
+    EXPECT_TRUE(!s.hrtfUsingFallback);
+    EXPECT_TRUE(s.lastError.empty());
     EXPECT_TRUE(s.dropoutCount == 0);
+    EXPECT_TRUE(s.lastCallbackMs == 0.0);
+    EXPECT_TRUE(s.lastPacketGeneration == 0u);
+}
+
+static void test_music_pipeline_status_reports_brt_fields_after_open_attempt() {
+    MusicModePipeline pipeline;
+    OpenTrackUDP       tracker;
+    DeviceManager      dm;
+    pipeline.setExternalTracker(&tracker);
+
+    const bool ok = pipeline.prepare(makeMusicStatusProbeProfile(), dm);
+    EXPECT_TRUE(!ok);
+
+    const PipelineStatus s = pipeline.status();
+    const bool expectedBrtAvailable = BRTContext{}.isAvailable();
+    EXPECT_TRUE(s.brtAvailable == expectedBrtAvailable);
+    EXPECT_TRUE(!s.brtActive);
+    EXPECT_TRUE(!s.sofaLoaded);
+    EXPECT_TRUE(!s.hrtfUsingFallback);
+    EXPECT_TRUE(s.lastError.empty());
+    EXPECT_TRUE(!s.trackerActive);
+    EXPECT_TRUE(s.lastPacketGeneration == 0u);
 }
 
 static void test_music_pipeline_bypass_toggle_on_stopped_pipeline() {
@@ -213,10 +311,12 @@ int main() {
     test_asio_profile_has_asio_backend();
     test_game_pipeline_asio_invalid_driver_returns_false();
     test_asio_config_default_driver_name_is_flexasio();
+    test_asio_backend_reports_runtime_status_on_open_failure();
 
     test_game_pipeline_prepare_invalid_device_returns_false();
     test_game_pipeline_start_without_prepare_returns_false();
     test_game_pipeline_status_when_stopped();
+    test_game_pipeline_status_reports_brt_fields_after_open_attempt();
     test_game_pipeline_wrong_input_channels_returns_false();
 
     test_music_pipeline_prepare_invalid_device_returns_false();
@@ -224,6 +324,7 @@ int main() {
     test_music_pipeline_wrong_channels_returns_false();
     test_music_pipeline_start_without_prepare_returns_false();
     test_music_pipeline_status_when_stopped();
+    test_music_pipeline_status_reports_brt_fields_after_open_attempt();
     test_music_pipeline_bypass_toggle_on_stopped_pipeline();
 
     std::fprintf(stdout,

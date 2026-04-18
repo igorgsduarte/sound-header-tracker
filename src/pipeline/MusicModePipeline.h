@@ -34,8 +34,9 @@ public:
     [[nodiscard]] SpatialRadarViewModel spatialSnapshot() const override;
 
     // Bypass: pass audio through unprocessed for A/B comparison.
-    void setBypass(bool bypass) noexcept;
-    [[nodiscard]] bool isBypassed() const noexcept;
+    void setBypass(bool bypass) noexcept override;
+    [[nodiscard]] bool isBypassed() const noexcept override;
+    [[nodiscard]] std::string lastError() const override;
 
     void setExternalTracker(OpenTrackUDP* tracker) override;
     void startTracker(const std::string& host, int port) override;

@@ -363,6 +363,13 @@ target_link_libraries(hotkey_tests
 )
 add_test(NAME hotkey_tests COMMAND hotkey_tests)
 
+add_executable(brt_tests tests/brt_tests.cpp)
+target_link_libraries(brt_tests
+    PRIVATE
+        sht_lib
+)
+add_test(NAME brt_tests COMMAND brt_tests)
+
 # ─────────────────────────────────────────────────────────────────────────────
 # Install rules
 # ─────────────────────────────────────────────────────────────────────────────

@@ -22,7 +22,7 @@
       "head_circumference_cm": 57.0,
       "hrtf_interpolation": true,
       "input_channels": 2,
-      "input_device": -1,
+      "input_device": 0,
       "itd_enabled": true,
       "near_field_enabled": true,
       "output_channels": 2,

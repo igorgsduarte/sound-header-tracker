@@ -17,9 +17,14 @@ namespace sht {
 struct PipelineStatus {
     bool        running        = false;
     bool        trackerActive  = false;
+    bool        brtAvailable   = false;
+    bool        brtActive      = false;
+    bool        sofaLoaded     = false;
+    bool        hrtfUsingFallback = false;
     double      lastCallbackMs = 0.0;
     uint64_t    dropoutCount   = 0;
     std::string activePresetId;
+    // Runtime HRTF/BRT warning (for example, SOFA load failure with fallback active).
     std::string lastError;
     // Incremented by OpenTrackUDP each time a valid packet is received.
     // AppBridge compares this against its last-known value to distinguish

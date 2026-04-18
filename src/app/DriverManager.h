@@ -48,7 +48,7 @@ public:
     [[nodiscard]] DriverInstallState installFlexASIO(
         const std::string& setupExePath) const noexcept;
 
-    // Write a minimal FlexASIO.toml to %APPDATA%\FlexASIO.toml enabling
+    // Write a minimal FlexASIO.toml to %USERPROFILE%\FlexASIO.toml enabling
     // WASAPI loopback capture and setting the output device.
     // outputDeviceName: Windows audio device name (empty = use system default).
     // Returns true on success.

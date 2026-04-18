@@ -1,5 +1,6 @@
 #include "ui/AppController.h"
 
+#include "app/ASIODriverValidator.h"
 #include "app/ModeCapabilities.h"
 #include "audio/ASIOContext.h"
 #include "pipeline/GameModePipeline.h"
@@ -20,6 +21,9 @@
 using json = nlohmann::json;
 
 namespace sht {
+
+// Forward declaration — defined in the ASIO/FlexASIO section below.
+static std::string flexASIOOutputName(const DeviceManager& dm, int outputDevice);
 
 AppController::AppController(AppStateMachine& stateMachine,
                              AppConfig        config,
@@ -140,6 +144,47 @@ bool AppController::startPipeline() {
 
     stopPipeline();
 
+    // Rebuild the active profile from the current config so that any settings
+    // changed since the profile was first loaded (backend, sample rate, buffer
+    // size, ASIO driver name, etc.) are reflected before the pipeline opens.
+    if (const auto refreshed = profileStore_.activeProfile(config_))
+        *activeProfile_ = *refreshed;
+
+    // Ensure FlexASIO.toml is up-to-date before the ASIO driver is opened.
+    if (config_.engine.audioBackend == "asio") {
+        const std::string outputName = flexASIOOutputName(deviceMgr_, config_.engine.outputDevice);
+        static_cast<void>(driverMgr_.writeFlexASIOConfig(outputName, config_.engine.bufferSize));
+
+        // Preflight: fail early when ASIO is selected but the driver cannot be
+        // instantiated (instead of surfacing this only during pipeline prepare()).
+        const std::string driverName = config_.engine.asioDriverName.empty()
+            ? "FlexASIO"
+            : config_.engine.asioDriverName;
+        ASIODriverValidator asioValidator;
+        ValidationReport asioReport = asioValidator.validate(driverName);
+        const ValidationReport devReport =
+            asioValidator.validateDeviceManager(deviceMgr_, driverName);
+        for (const auto& issue : devReport.issues) asioReport.add(issue);
+        const ValidationReport instReport =
+            asioValidator.validateInstantiation(driverName);
+        for (const auto& issue : instReport.issues) asioReport.add(issue);
+
+        if (asioReport.hasBlockingIssues()) {
+            lastError_.clear();
+            for (const auto& issue : asioReport.issues) {
+                if (issue.isBlocking()) {
+                    if (!lastError_.empty()) lastError_ += "\n";
+                    lastError_ += issue.summary;
+                }
+            }
+            std::fprintf(stderr,
+                         "[AppController] ASIO preflight failed before startPipeline: %s\n",
+                         lastError_.c_str());
+            sm_.send(AppEvent::ValidationFailed);
+            return false;
+        }
+    }
+
     // Validate device config before attempting to open any audio stream.
     const ValidationReport vr = validateForMode(activeProfile_->mode);
     if (vr.hasBlockingIssues()) {
@@ -164,8 +209,11 @@ bool AppController::startPipeline() {
     }
 
     if (!pipeline_->prepare(*activeProfile_, deviceMgr_)) {
-        lastError_ = "Failed to open audio stream. Check that the selected input/output "
-                     "devices are connected and not in use by another application.";
+        const std::string pipeErr = pipeline_->lastError();
+        lastError_ = pipeErr.empty()
+            ? "Failed to open audio stream. Check that the selected input/output "
+              "devices are connected and not in use by another application."
+            : pipeErr;
         std::fprintf(stderr, "[AppController] Pipeline prepare failed\n");
         pipeline_.reset();
         return false;
@@ -203,7 +251,7 @@ bool AppController::devicesConfigured() const noexcept {
 }
 
 bool AppController::isProcessingEnabled() const {
-    return pipeline_ && pipeline_->isRunning();
+    return pipeline_ && pipeline_->isRunning() && !pipeline_->isBypassed();
 }
 
 bool AppController::enableProcessing() {
@@ -211,12 +259,20 @@ bool AppController::enableProcessing() {
         lastError_ = "No output device is configured. Open Settings (⚙) and select your headphones.";
         return false;
     }
+    // If pipeline is already running in bypass mode, simply remove the bypass.
+    if (pipeline_ && pipeline_->isRunning() && pipeline_->isBypassed()) {
+        pipeline_->setBypass(false);
+        lastError_.clear();
+        return true;
+    }
     return startPipeline();
 }
 
 void AppController::disableProcessing() {
-    stopPipeline();
-    lastError_.clear();
+    if (pipeline_ && pipeline_->isRunning()) {
+        pipeline_->setBypass(true);
+        lastError_.clear();
+    }
 }
 
 std::unique_ptr<IPipeline> AppController::buildPipeline(const AppProfile& profile) {
@@ -270,6 +326,16 @@ void AppController::zeroTrackerOnPipeline() noexcept {
 
 void AppController::updateSmoothingFactor(float v) noexcept {
     if (pipeline_) pipeline_->setSmoothingFactor(v);
+}
+
+bool AppController::activateFlexASIO() {
+    deviceMgr_.refreshASIO();
+    if (!autoSelectASIOBackend()) {
+        lastError_ = "FlexASIO não encontrado. Instale em: "
+                     "https://github.com/dechamps/FlexASIO/releases";
+        return false;
+    }
+    return startPipeline();
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -470,6 +536,12 @@ void AppController::applyAudioSettings(double sampleRate, int bufferSize,
     config_.engine.hrtfInterpolationEnabled = hrtfInterpolationEnabled;
     config_.engine.lossTimeoutMs            = lossTimeoutMs;
     config_.engine.returnToNeutralMs        = returnToNeutralMs;
+
+    // Keep FlexASIO.toml in sync whenever the buffer size changes while ASIO is active.
+    if (config_.engine.audioBackend == "asio") {
+        const std::string outputName = flexASIOOutputName(deviceMgr_, config_.engine.outputDevice);
+        static_cast<void>(driverMgr_.writeFlexASIOConfig(outputName, bufferSize));
+    }
 }
 
 void AppController::applyAppPreferences(bool minimizeToTray, bool startWithOS, bool hotkeysEnabled) {
@@ -570,7 +642,7 @@ bool AppController::autoSelectASIOBackend() {
                      outputName.empty() ? "(system default)" : outputName.c_str());
     } else {
         std::fprintf(stderr, "[AppController] Failed to write FlexASIO.toml "
-                             "to %%APPDATA%%. Check write permissions.\n");
+                             "to %%USERPROFILE%%. Check write permissions.\n");
     }
 
     std::fprintf(stdout, "[AppController] ASIO backend selected (FlexASIO). "

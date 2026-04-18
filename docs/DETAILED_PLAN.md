@@ -37,6 +37,33 @@
 
 ---
 
+## Auditoria de Consistência (2026-04-18)
+
+> Validação deste plano contra o código atual do repositório.
+
+### Itens do plano que estão **desatualizados** (já implementados)
+- `DeviceManager::validateSelection()` **já é chamado** em `GameModePipeline::prepare()` e
+  `MusicModePipeline::prepare()`.
+- `OpenTrackUDP::zero()` e fluxo "Centralizar Áudio" **já existem** (`AppBridge`/`AppController`).
+- `MMCSS Pro Audio` **já está aplicado** na thread WASAPI (`AudioEngine::audioThread()`).
+- Integração base da BRT (`BRTContext`, toggles near-field/ITD/interpolação, head radius) **já existe**.
+- Radar/telemetria de tracking em tempo real **já estão conectados** na UI (`AppBridge` + QML).
+- Hotkeys globais (Ctrl+F9/F10/F11) **já estão implementadas**.
+
+### Itens parcialmente corretos
+- `HRTFLoader::loadSOFA()` permanece stub no caminho legado, mas o carregamento SOFA real está
+  no caminho BRT (`BRTContext::loadSOFA()`).
+- O plano mistura requisitos do pipeline legado com o pipeline BRT; precisa separar claramente
+  o que vale para cada caminho.
+
+### Problema crítico atual confirmado
+- A falha de processamento de áudio atual está concentrada na abertura ASIO/FlexASIO:
+  `CoCreateInstance('FlexASIO') failed: 0x80004002`.
+- A prioridade correta é robustecer a ativação COM do driver ASIO e validar instanciabilidade
+  antes de iniciar a pipeline.
+
+---
+
 ## FASE 0 — Correção dos Bugs Críticos  
 
 > **Prioridade: BLOQUEANTE** — Esses bugs invalidam qualquer uso real do software.
@@ -481,9 +508,9 @@ FASE 3.6-3.8 (UPOLS + Near-field + ITD) → FASE 4 (UI) → FASE 5 (Testes)
 - [x] **F0:** Sem ghosting + rotação funcionando → testtável com fone e jogo - DONE
 - [x] **F1:** Latência < 10ms medível, MMCSS ativo, dispositivos validados - DONE
 - [x] **F2:** Centralização de tracker funcional via UI - DONE
-- [x] **F3:** BRT processando 7.1 → binaural com HRTF SOFA real, UPOLS ativo
-- [x] **F4:** Todas as seções da UI operacionais conforme `docs/Tela de Configurações.md`
-- [x] **F5:** 100% dos testes passando, latência documentada
+- [ ] **F3:** BRT processando 7.1 → binaural com HRTF SOFA real, UPOLS ativo (parcial no estado atual)
+- [ ] **F4:** Todas as seções da UI operacionais conforme `docs/Tela de Configurações.md` (parcial)
+- [ ] **F5:** 100% dos testes passando, latência documentada (latência documentada pendente)
 ---
 
 ## Dependências Externas a Adicionar
@@ -507,5 +534,4 @@ FASE 3.6-3.8 (UPOLS + Near-field + ITD) → FASE 4 (UI) → FASE 5 (Testes)
 | SOFA AES69-2022        | https://www.sofaconventions.org/                                                 |
 | libmysofa              | https://github.com/hoene/libmysofa                                               |
 | Eigen3 Geometry        | https://eigen.tuxfamily.org/dox/group__Geometry__Module.html                     |
-
 
