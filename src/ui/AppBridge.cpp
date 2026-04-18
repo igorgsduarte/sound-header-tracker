@@ -18,6 +18,8 @@ AppBridge::AppBridge(AppConfig config, std::string configPath, QObject* parent)
     , pendingExclusiveOutput_(controller_->config().engine.exclusiveOutput)
     , pendingNearFieldEnabled_(controller_->config().engine.nearFieldEnabled)
     , pendingHeadCircumferenceCm_(static_cast<double>(controller_->config().engine.headCircumferenceCm))
+    , pendingItdEnabled_(controller_->config().engine.itdEnabled)
+    , pendingHrtfInterpolationEnabled_(controller_->config().engine.hrtfInterpolationEnabled)
     , pendingTrackerHost_(QString::fromStdString(controller_->config().engine.trackerHost))
     , pendingTrackerPort_(controller_->config().engine.trackerPort)
     , pendingHrtfPath_(QString::fromStdString(controller_->config().engine.hrtfPath))
@@ -100,6 +102,14 @@ bool AppBridge::nearFieldEnabled() const {
 
 double AppBridge::headCircumferenceCm() const {
     return static_cast<double>(controller_->config().engine.headCircumferenceCm);
+}
+
+bool AppBridge::itdEnabled() const {
+    return controller_->config().engine.itdEnabled;
+}
+
+bool AppBridge::hrtfInterpolationEnabled() const {
+    return controller_->config().engine.hrtfInterpolationEnabled;
 }
 
 QString AppBridge::trackerHost() const {
@@ -240,7 +250,9 @@ void AppBridge::saveConfig() {
         static_cast<float>(pendingSmoothingFactor_),
         pendingExclusiveOutput_,
         pendingNearFieldEnabled_,
-        static_cast<float>(pendingHeadCircumferenceCm_)
+        static_cast<float>(pendingHeadCircumferenceCm_),
+        pendingItdEnabled_,
+        pendingHrtfInterpolationEnabled_
     );
 
     controller_->persistConfig();
@@ -252,6 +264,8 @@ void AppBridge::saveConfig() {
     emit exclusiveOutputChanged();
     emit nearFieldEnabledChanged();
     emit headCircumferenceCmChanged();
+    emit itdEnabledChanged();
+    emit hrtfInterpolationEnabledChanged();
     emit trackerHostChanged();
     emit trackerPortChanged();
     emit hrtfPathChanged();
@@ -287,6 +301,14 @@ void AppBridge::setNearFieldEnabled(bool enabled) {
 
 void AppBridge::setHeadCircumferenceCm(double cm) {
     pendingHeadCircumferenceCm_ = cm;
+}
+
+void AppBridge::setItdEnabled(bool enabled) {
+    pendingItdEnabled_ = enabled;
+}
+
+void AppBridge::setHrtfInterpolationEnabled(bool enabled) {
+    pendingHrtfInterpolationEnabled_ = enabled;
 }
 
 void AppBridge::setTrackerHost(QString host) {

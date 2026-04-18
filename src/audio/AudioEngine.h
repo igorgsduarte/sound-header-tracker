@@ -76,6 +76,14 @@ struct AudioConfig {
     // Converts to head radius m via: r = circumferenceCm / (200 * π).
     // Only effective when SHT_HAS_BRT is defined.
     float           headCircumferenceCm = 57.0f;
+    // Enable ITD (Interaural Time Difference) simulation in the BRT renderer.
+    // Default true. Disable to reduce CPU at the cost of localisation accuracy.
+    // Only effective when SHT_HAS_BRT is defined.
+    bool            itdEnabled = true;
+    // Enable HRTF interpolation between measurement points in real time.
+    // Default true (Alta Qualidade). Disable for lower CPU (Alta Performance).
+    // Only effective when SHT_HAS_BRT is defined.
+    bool            hrtfInterpolationEnabled = true;
 };
 
 // ─────────────────────────────────────────────────────────────────────────────

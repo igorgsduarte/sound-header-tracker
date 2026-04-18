@@ -1,6 +1,6 @@
 # PRD — Estado Atual do Projeto
 
-> **Última atualização:** 2026-04-17 (Fase 3 completa — BRT Library integrada)
+> **Última atualização:** 2026-05-10 (Fase 4 completa — UI Qt6/QML + ITD/Interpolation toggles)
 
 ## 1. Visão geral
 
@@ -81,6 +81,8 @@ Entregar uma engine de baixa latência que:
 - carregamento de HRTF em arquivo SOFA real via `BRTReaders::CSOFAReader`;
 - convolução particionada UPOLS ativa (padrão do `ListenerDirectHRTFConvolution` da BRT);
 - atenuação near-field configurável (`nearFieldEnabled`, distância padrão 0.70 m);
+- ITD simulation toggle (`itdEnabled`; mapeia para `EnableITDSimulation()` / `DisableITDSimulation()` da BRT);
+- HRTF interpolation toggle (`hrtfInterpolationEnabled`; "Alta Qualidade" = ON / "Alta Performance" = OFF; mapeia para `EnableInterpolation()` da BRT; **não** alterna entre UPOLS e IIR — BRT v3.0.2 sempre usa UPOLS);
 - 8 SourceModels em posições fixas de azimute 7.1 (FL, FR, C, LFE pass-through, RL, RR, SL, SR);
 - orientação do listener atualizada dinamicamente via `CQuaternion::FromYawPitchRoll()`;
 - fallback para dataset HRTF sintético quando nenhum arquivo SOFA for fornecido;
@@ -113,7 +115,7 @@ Entregar uma engine de baixa latência que:
   - botão de tracking toggle;
   - botão de settings (abre `ConfigWindow`);
   - botão de setup guide (abre `SetupWizard`);
-- `ConfigWindow.qml`: painel deslizante de configurações com seleção de devices, sample rate, buffer size, tracker host/port, HRTF path com file browser, smoothing factor;
+- `ConfigWindow.qml`: painel deslizante de configurações com seleção de devices, sample rate, buffer size, tracker host/port, HRTF path com file browser, smoothing factor, WASAPI exclusive toggle, Near-Field Attenuation toggle, Head Circumference SpinBox, **ITD Simulation toggle**, **"Qualidade HRTF" SegmentedControl** (Alta Qualidade / Alta Performance);
 - `SetupWizard.qml`: wizard de 5 passos (Virtual Audio Device, OpenTrack, Simulator Routing, HRTF, Conclusão) com links externos e checklist;
 - componentes reutilizáveis: `IconButton`, `CustomComboBox`, `CustomTextField`, `CustomSlider`, `SegmentedControl`, `VisualizationCanvas`.
 
@@ -141,7 +143,7 @@ Entregar uma engine de baixa latência que:
 - tray mode e start with OS;
 - modo demo sem tracker;
 - library de HRTF personalizadas com download na UI;
-- ITD por circunferência da cabeça configurável na UI (BRT usa ITD medido do SOFA internamente).
+- Air Absorption: `CListenerDirectHRTFConvolutionModel` do BRT v3.0.2 não expõe API para absorção de ar — não implementado.
 
 ---
 
@@ -313,6 +315,8 @@ Splash
 3. **CH3 (LFE) é somado diretamente ao mix estéreo sem passar pela HRTF.**
 4. **A orientação do listener é passada como `CQuaternion::FromYawPitchRoll(yaw, pitch, roll)` em radianos antes de cada bloco.**
 5. **Quando `SHT_HAS_BRT` não está definido, o fallback legado (`Ambisonics` + `BinauralRenderer`) continua ativo.**
+6. **`itdEnabled = false` chama `DisableITDSimulation()` antes do primeiro bloco. Não causa crash; reduz carga de CPU.**
+7. **`hrtfInterpolationEnabled = false` chama `DisableInterpolation()` antes do primeiro bloco. A BRT continua usando UPOLS; apenas a interpolação entre ângulos de medição é desativada.**
 
 ---
 
@@ -334,6 +338,8 @@ Arquivo: `config/config.json`, schema version `2`.
       "exclusive_output": false,
       "near_field_enabled": true,
       "head_circumference_cm": 57.0,
+      "itd_enabled": true,
+      "hrtf_interpolation": true,
       "smoothing_factor": 0.5
     },
     "tracking": { "host": "127.0.0.1", "port": 4242 },
@@ -364,6 +370,8 @@ Arquivo: `config/config.json`, schema version `2`.
 | `engine.audio.exclusive_output` | `false` | WASAPI exclusive mode no Windows |
 | `engine.audio.near_field_enabled` | `true` | atenuação near-field BRT (~0.70 m); requer restart |
 | `engine.audio.head_circumference_cm` | `57.0` | circunferência da cabeça (cm) para ITD Woodworth; requer restart |
+| `engine.audio.itd_enabled` | `true` | habilita ITD simulation (`EnableITDSimulation()`); requer restart |
+| `engine.audio.hrtf_interpolation` | `true` | habilita HRTF interpolation (`EnableInterpolation()`); `false` = Alta Performance; requer restart |
 | `engine.audio.smoothing_factor` | `0.5` | suavização IIR da orientação (0–1) |
 | `engine.tracking.host` | `127.0.0.1` | logado; **não** restringe o bind do socket |
 | `engine.tracking.port` | `4242` | porta UDP do listener |

@@ -481,10 +481,9 @@ FASE 3.6-3.8 (UPOLS + Near-field + ITD) → FASE 4 (UI) → FASE 5 (Testes)
 - [x] **F0:** Sem ghosting + rotação funcionando → testtável com fone e jogo - DONE
 - [x] **F1:** Latência < 10ms medível, MMCSS ativo, dispositivos validados - DONE
 - [x] **F2:** Centralização de tracker funcional via UI - DONE
-- [ ] **F3:** BRT processando 7.1 → binaural com HRTF SOFA real, UPOLS ativo
+- [x] **F3:** BRT processando 7.1 → binaural com HRTF SOFA real, UPOLS ativo
 - [ ] **F4:** Todas as seções da UI operacionais conforme `docs/Tela de Configurações.md`
 - [ ] **F5:** 100% dos testes passando, latência documentada
-
 ---
 
 ## Dependências Externas a Adicionar

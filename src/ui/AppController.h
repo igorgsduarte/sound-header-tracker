@@ -106,7 +106,7 @@ public:
     // Call persistConfig() afterwards to save to disk.
     void applyAudioSettings(double sampleRate, int bufferSize,
                             float smoothingFactor, bool exclusiveOutput, bool nearFieldEnabled,
-                            float headCircumferenceCm);
+                            float headCircumferenceCm, bool itdEnabled, bool hrtfInterpolationEnabled);
 
     // Persist the in-memory config to configPath_.
     // Returns false if the write fails.

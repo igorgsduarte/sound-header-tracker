@@ -406,13 +406,16 @@ void AppController::applyConfigDelta(int               inputDevice,
 
 void AppController::applyAudioSettings(double sampleRate, int bufferSize,
                                        float smoothingFactor, bool exclusiveOutput,
-                                       bool nearFieldEnabled, float headCircumferenceCm) {
+                                       bool nearFieldEnabled, float headCircumferenceCm,
+                                       bool itdEnabled, bool hrtfInterpolationEnabled) {
     config_.engine.sampleRate          = sampleRate;
     config_.engine.bufferSize          = bufferSize;
     config_.engine.smoothingFactor     = smoothingFactor;
     config_.engine.exclusiveOutput     = exclusiveOutput;
     config_.engine.nearFieldEnabled    = nearFieldEnabled;
     config_.engine.headCircumferenceCm = headCircumferenceCm;
+    config_.engine.itdEnabled          = itdEnabled;
+    config_.engine.hrtfInterpolationEnabled = hrtfInterpolationEnabled;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -513,6 +516,8 @@ bool AppController::persistConfig() const {
     root["engine"]["audio"]["exclusive_output"] = config_.engine.exclusiveOutput;
     root["engine"]["audio"]["near_field_enabled"] = config_.engine.nearFieldEnabled;
     root["engine"]["audio"]["head_circumference_cm"] = config_.engine.headCircumferenceCm;
+    root["engine"]["audio"]["itd_enabled"] = config_.engine.itdEnabled;
+    root["engine"]["audio"]["hrtf_interpolation"] = config_.engine.hrtfInterpolationEnabled;
     root["engine"]["audio"]["smoothing_factor"] = config_.engine.smoothingFactor;
     root["engine"]["audio"]["backend"]          = config_.engine.audioBackend;
     root["engine"]["audio"]["asio_driver"]      = config_.engine.asioDriverName;

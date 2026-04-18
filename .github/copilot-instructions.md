@@ -104,6 +104,8 @@ Custom macro-based (no GTest/Catch2). Each test file defines `EXPECT_TRUE`, `EXP
 ### Config
 `config/config.json`, schema version 2, parsed with nlohmann/json. Missing file and parse errors are non-fatal (defaults apply). Hard constraints: `buffer_size` <= 512; output is always 2 channels regardless of `output_channels` in the JSON.
 
+New audio keys added in Fase 4: `itd_enabled` (bool, default `true`) and `hrtf_interpolation` (bool, default `true`). Both live under `engine.audio` in the versioned layout and as flat keys in the legacy layout.
+
 ### UI / Presenter Pattern
 Presenters (`DashboardPresenter`, `SetupWizardPresenter`, etc.) are toolkit-agnostic and owned by `AppController`. They access the engine via `AppServices` and communicate back to the shell via `AppBridge`. QML files in `src/ui/qml/` are compiled into the binary by `qt_add_qml_module`.
 
@@ -112,10 +114,21 @@ Presenters (`DashboardPresenter`, `SetupWizardPresenter`, etc.) are toolkit-agno
 
 8 `BRT::CSingleSourceDSP` instances are created at fixed 7.1 azimuths (FL +30°, FR -30°, C 0°, LFE pass-through, RL +110°, RR -110°, SL +90°, SR -90°) at 0.70 m in BRT Cartesian space (x=front, y=left, z=up). `CQuaternion::FromYawPitchRoll()` takes **radians**. SOFA is loaded by `BRTReaders::CSOFAReader::ReadHRTFFromSofa(path, hrtf, spatialResolution, TEXTRAPOLATION_METHOD)`.
 
+`BRTContext` runtime-toggle API (all no-ops when `SHT_HAS_BRT` is not defined):
+- `setNearField(bool)` → `EnableNearFieldEffect()` / `DisableNearFieldEffect()`
+- `setITDEnabled(bool)` → `EnableITDSimulation()` / `DisableITDSimulation()`
+- `setInterpolationEnabled(bool)` → `EnableInterpolation()` / `DisableInterpolation()`
+- `setHeadRadius(float)` → `hrtf->SetHeadRadius(radiusM)` (requires a loaded HRTF)
+
+All four are called from `AudioEngine::open()` after `initialize()` and (if SOFA provided) `loadSOFA()`. They require a pipeline restart to take effect.
+
 ### Known Gaps (do not paper over)
 - `tracker_host` config field is logged but the socket binds to `INADDR_ANY`.
 - `output_channels` in JSON is ignored; output is hardcoded to 2 channels.
 - `AudioConfig::exclusiveOutput` defaults to `true` across all config layers (`EngineConfig`, `AudioRoutingProfile`, `AudioConfig`). If the hardware rejects exclusive mode, the engine auto-falls back to shared mode with a log warning. The toggle is exposed via `AppBridge::exclusiveOutput` and the ConfigWindow "WASAPI Exclusive Mode" switch.
-- `AudioConfig::nearFieldEnabled` defaults to `true`. Near-field effect requires pipeline restart to take effect (applied in `AudioEngine::open()`). Toggle exposed via `AppBridge::nearFieldEnabled` and the ConfigWindow "Near-Field Attenuation" switch.
+- `AudioConfig::nearFieldEnabled` defaults to `true`. Requires pipeline restart. Toggle exposed via `AppBridge::nearFieldEnabled` and the ConfigWindow "Near-Field Attenuation" switch.
 - `AudioConfig::headCircumferenceCm` defaults to `57.0f` (→ 0.0907 m radius). Applied as `hrtf->SetHeadRadius()` in `AudioEngine::open()` after `loadSOFA()`. Exposed via `AppBridge::headCircumferenceCm` and the ConfigWindow SpinBox (50–65 cm). Requires pipeline restart.
+- `AudioConfig::itdEnabled` defaults to `true`. Maps to `EnableITDSimulation()` / `DisableITDSimulation()`. Exposed via `AppBridge::itdEnabled` and the ConfigWindow "ITD Simulation" switch. Requires pipeline restart.
+- `AudioConfig::hrtfInterpolationEnabled` defaults to `true` ("Alta Qualidade"). Maps to `EnableInterpolation()` / `DisableInterpolation()`. **Does NOT switch between UPOLS and IIR** — BRT v3.0.2 always uses UPOLS; this flag controls HRTF measurement interpolation only. Exposed via `AppBridge::hrtfInterpolationEnabled` and the ConfigWindow "Qualidade HRTF" SegmentedControl. Requires pipeline restart.
+- Air Absorption: `CListenerDirectHRTFConvolutionModel` in BRT v3.0.2 does **not** expose an air absorption API. Not implemented.
 - BRT v3.0.2 has internal bugs patched in our submodule: `GridsManager.hpp` wrong member names, `LibMySofaLoader.hpp` / `mysofa.h` `const char*` mismatches, `SofaReader.hpp` C++20 `u8string()` return type. Do not upgrade the submodule without re-validating these patches.

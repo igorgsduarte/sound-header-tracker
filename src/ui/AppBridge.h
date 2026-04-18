@@ -36,6 +36,8 @@ class AppBridge : public QObject {
     Q_PROPERTY(bool exclusiveOutput READ exclusiveOutput NOTIFY exclusiveOutputChanged)
     Q_PROPERTY(bool nearFieldEnabled READ nearFieldEnabled NOTIFY nearFieldEnabledChanged)
     Q_PROPERTY(double headCircumferenceCm READ headCircumferenceCm NOTIFY headCircumferenceCmChanged)
+    Q_PROPERTY(bool itdEnabled READ itdEnabled NOTIFY itdEnabledChanged)
+    Q_PROPERTY(bool hrtfInterpolationEnabled READ hrtfInterpolationEnabled NOTIFY hrtfInterpolationEnabledChanged)
 
     // Tracking config
     Q_PROPERTY(QString trackerHost READ trackerHost NOTIFY trackerHostChanged)
@@ -109,6 +111,8 @@ public:
     [[nodiscard]] bool        exclusiveOutput()   const;
     [[nodiscard]] bool        nearFieldEnabled()      const;
     [[nodiscard]] double      headCircumferenceCm()   const;
+    [[nodiscard]] bool        itdEnabled()            const;
+    [[nodiscard]] bool        hrtfInterpolationEnabled() const;
     [[nodiscard]] QString     trackerHost()       const;
     [[nodiscard]] int         trackerPort()       const;
     [[nodiscard]] QString     hrtfPath()          const;
@@ -146,6 +150,8 @@ public:
     Q_INVOKABLE void setExclusiveOutput(bool enabled);
     Q_INVOKABLE void setNearFieldEnabled(bool enabled);
     Q_INVOKABLE void setHeadCircumferenceCm(double cm);
+    Q_INVOKABLE void setItdEnabled(bool enabled);
+    Q_INVOKABLE void setHrtfInterpolationEnabled(bool enabled);
     Q_INVOKABLE void setTrackerHost(QString host);
     Q_INVOKABLE void setTrackerPort(int port);
     Q_INVOKABLE void setHrtfPath(QString path);
@@ -168,6 +174,8 @@ signals:
     void exclusiveOutputChanged();
     void nearFieldEnabledChanged();
     void headCircumferenceCmChanged();
+    void itdEnabledChanged();
+    void hrtfInterpolationEnabledChanged();
     void trackerHostChanged();
     void trackerPortChanged();
     void hrtfPathChanged();
@@ -205,6 +213,8 @@ private:
     bool    pendingExclusiveOutput_;
     bool    pendingNearFieldEnabled_;
     double  pendingHeadCircumferenceCm_;
+    bool    pendingItdEnabled_;
+    bool    pendingHrtfInterpolationEnabled_;
     QString pendingTrackerHost_;
     int     pendingTrackerPort_;
     QString pendingHrtfPath_;

@@ -376,6 +376,8 @@ bool AudioEngine::open(const AudioConfig& cfg, const DeviceManager& dm) {
     if (brtContext_.isAvailable()) {
         if (brtContext_.initialize(cfg.sampleRate, static_cast<int>(cfg.bufferSize))) {
             brtContext_.setNearField(cfg.nearFieldEnabled);
+            brtContext_.setITDEnabled(cfg.itdEnabled);
+            brtContext_.setInterpolationEnabled(cfg.hrtfInterpolationEnabled);
             if (!cfg.hrtfPath.empty())
                 brtContext_.loadSOFA(cfg.hrtfPath);
             // Apply head radius for ITD (Woodworth model). Convert cm → metres.

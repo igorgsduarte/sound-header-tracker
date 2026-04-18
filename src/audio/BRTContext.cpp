@@ -245,6 +245,34 @@ void BRTContext::setHeadRadius(float radiusM) noexcept {
 
 // ─────────────────────────────────────────────────────────────────────────────
 
+void BRTContext::setITDEnabled(bool enabled) noexcept {
+#ifdef SHT_HAS_BRT
+    if (!impl_->listenerModel) return;
+    if (enabled)
+        impl_->listenerModel->EnableITDSimulation();
+    else
+        impl_->listenerModel->DisableITDSimulation();
+#else
+    (void)enabled;
+#endif
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+
+void BRTContext::setInterpolationEnabled(bool enabled) noexcept {
+#ifdef SHT_HAS_BRT
+    if (!impl_->listenerModel) return;
+    if (enabled)
+        impl_->listenerModel->EnableInterpolation();
+    else
+        impl_->listenerModel->DisableInterpolation();
+#else
+    (void)enabled;
+#endif
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+
 void BRTContext::updateListenerOrientation(float yawDeg, float pitchDeg,
                                            float rollDeg) noexcept {
 #ifdef SHT_HAS_BRT

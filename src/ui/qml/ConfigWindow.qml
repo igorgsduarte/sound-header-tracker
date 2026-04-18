@@ -253,6 +253,86 @@ Item {
                         }
                     }
 
+                    // ITD Simulation toggle (BRT binaural)
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 8
+
+                        Switch {
+                            id: itdSwitch
+                            checked: bridge.itdEnabled
+                            onToggled: bridge.setItdEnabled(checked)
+
+                            contentItem: Text {
+                                text: "ITD Simulation"
+                                color: itdSwitch.checked ? "#A78BFA" : "#8E8E93"
+                                font.pixelSize: 14
+                                leftPadding: itdSwitch.indicator.width + 8
+                                verticalAlignment: Text.AlignVCenter
+                            }
+
+                            ToolTip.visible: hovered
+                            ToolTip.delay:   600
+                            ToolTip.text:    "Enables Interaural Time Difference (ITD) simulation.\n" +
+                                             "When on, BRT applies the Woodworth spherical-head ITD model.\n" +
+                                             "Disable to reduce CPU at the cost of localisation accuracy.\n" +
+                                             "Applies only in BRT Games mode. Requires pipeline restart."
+                        }
+                    }
+
+                    // HRTF Quality Mode (interpolation toggle)
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 4
+
+                        Text {
+                            text: "Qualidade HRTF"
+                            color: "#8E8E93"
+                            font.pixelSize: 12
+                        }
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 8
+
+                            Repeater {
+                                model: ["Alta Qualidade", "Alta Performance"]
+                                delegate: Rectangle {
+                                    property bool isSelected: (index === 0) === bridge.hrtfInterpolationEnabled
+                                    height: 32
+                                    radius: 6
+                                    Layout.fillWidth: true
+                                    color: isSelected ? "#A78BFA" : "#2C2C2E"
+                                    border.color: isSelected ? "#A78BFA" : "#3C3C3E"
+                                    border.width: 1
+
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: modelData
+                                        color: parent.isSelected ? "#FFFFFF" : "#8E8E93"
+                                        font.pixelSize: 12
+                                        font.weight: parent.isSelected ? Font.Medium : Font.Normal
+                                    }
+
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: bridge.setHrtfInterpolationEnabled(index === 0)
+                                    }
+
+                                    ToolTip.visible: containsMouse
+                                    ToolTip.delay:   600
+                                    ToolTip.text:    index === 0
+                                        ? "Alta Qualidade: HRTF interpolation ativa.\nTransições suaves entre ângulos de medição. Maior uso de CPU."
+                                        : "Alta Performance: HRTF interpolation desativada.\nMenor uso de CPU; leves artefatos tímbricos em movimentos rápidos."
+
+                                    property bool containsMouse: false
+                                    HoverHandler { onHoveredChanged: parent.containsMouse = hovered }
+                                }
+                            }
+                        }
+                    }
+
                     // Tracker host + port
                     RowLayout {
                         Layout.fillWidth: true

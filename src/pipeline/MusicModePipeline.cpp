@@ -58,6 +58,10 @@ bool MusicModePipeline::prepare(const AppProfile& profile, DeviceManager& devMgr
     audioCfg.inputChannels  = profile.audio.inputChannels;  // 1 or 2 for Music mode
     audioCfg.outputChannels = profile.audio.outputChannels;
     audioCfg.exclusiveOutput = profile.audio.exclusiveOutput;
+    audioCfg.nearFieldEnabled = profile.audio.nearFieldEnabled;
+    audioCfg.headCircumferenceCm = profile.audio.headCircumferenceCm;
+    audioCfg.itdEnabled = profile.audio.itdEnabled;
+    audioCfg.hrtfInterpolationEnabled = profile.audio.hrtfInterpolationEnabled;
     audioCfg.backend        = profile.audio.backend;
     audioCfg.asioDriverName = profile.audio.asioDriverName;
     audioCfg.smoothingFactor = profile.audio.smoothingFactor;

@@ -31,6 +31,14 @@ struct EngineConfig {
     // Woodworth spherical-head model. Default 57 cm → ~0.0907 m radius.
     // Only meaningful when SHT_HAS_BRT is defined and a SOFA file is loaded.
     float       headCircumferenceCm = 57.0f;
+    // Enable ITD (Interaural Time Difference) simulation in the BRT renderer.
+    // When true, BRT applies its built-in ITD model (Woodworth spherical head).
+    // Disable to reduce CPU load at the cost of localisation accuracy.
+    bool        itdEnabled = true;
+    // Enable HRTF interpolation between measurement points in real time.
+    // "Alta Qualidade" = true (smoother transitions, higher CPU).
+    // "Alta Performance" = false (faster lookup, slight timbral artefacts on fast movement).
+    bool        hrtfInterpolationEnabled = true;
     // Head-tracking smoothing factor (0.0 = no smoothing, 1.0 = maximum).
     float       smoothingFactor = 0.5f;
     // Audio driver backend: "wasapi" (default) or "asio".

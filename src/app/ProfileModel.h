@@ -23,6 +23,10 @@ struct AudioRoutingProfile {
     bool        nearFieldEnabled = true;
     // Head circumference (cm) → ITD head radius for BRT. Default 57 cm ≈ 0.0907 m.
     float       headCircumferenceCm = 57.0f;
+    // Enable ITD simulation in BRT. Default true.
+    bool        itdEnabled = true;
+    // Enable HRTF interpolation in BRT. Default true (Alta Qualidade).
+    bool        hrtfInterpolationEnabled = true;
     // Audio driver backend: WASAPI (default) or ASIO (requires FlexASIO).
     AudioBackend backend        = AudioBackend::WASAPI;
     // ASIO driver name (used when backend == ASIO). Empty = use "FlexASIO".

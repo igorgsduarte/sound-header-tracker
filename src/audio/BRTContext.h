@@ -45,6 +45,16 @@ public:
     // Default: 57 cm circumference → ~0.0907 m.
     void setHeadRadius(float radiusM) noexcept;
 
+    // Enable or disable ITD (Interaural Time Difference) simulation.
+    // Maps to BRT's EnableITDSimulation() / DisableITDSimulation().
+    // Default: enabled. Disabling reduces CPU at the cost of localisation accuracy.
+    void setITDEnabled(bool enabled) noexcept;
+
+    // Enable or disable HRTF interpolation between measurement points.
+    // Maps to BRT's EnableInterpolation() / DisableInterpolation().
+    // Default: enabled (higher quality). Disabling reduces CPU usage.
+    void setInterpolationEnabled(bool enabled) noexcept;
+
     // Update listener orientation from OpenTrack yaw/pitch/roll (degrees).
     // RT-safe: pure computation, no allocation, no mutex.
     void updateListenerOrientation(float yawDeg, float pitchDeg, float rollDeg) noexcept;
