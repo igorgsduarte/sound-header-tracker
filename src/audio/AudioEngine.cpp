@@ -170,19 +170,32 @@ bool AudioEngine::open(const AudioConfig& cfg, const DeviceManager& dm) {
     }
 
     // ── Open capture device ───────────────────────────────────────────────────
+    // Determine whether the selected output is a real WASAPI render endpoint.
+    // ASIO driver entries have an empty wasapiId and must never be passed to
+    // GetDevice() — treat them the same as "no output selected" and use the
+    // system default render endpoint.
+    const bool outputHasWASAPIId = outputInfo &&
+                                   outputInfo->backend == DeviceBackend::WASAPI &&
+#ifdef _WIN32
+                                   !outputInfo->wasapiId.empty();
+#else
+                                   true;
+#endif
+
     bool captureIsRender = false;  // true when the capture device is a render endpoint (loopback)
     if (!inputInfo) {
-        // Default for BOTH modes: capture from "SHT Virtual Input" via loopback.
-        // Games write 7.1 to it; music apps (Chrome, Spotify) write stereo to it
-        // after the user selects "SHT Virtual Input" as their output device.
-        const int idx = dm.findByName("SHT Virtual Input");
-        const AudioDeviceInfo* d = (idx >= 0) ? dm.findDevice(idx) : nullptr;
-        if (d) {
-            hr = enumerator->GetDevice(d->wasapiId.c_str(), &captureDevice_);
-            captureIsRender = true;
+        // WASAPI loopback on the render (output) endpoint — captures all audio
+        // playing to that device automatically.  No virtual cable or per-app
+        // routing is needed.
+        if (outputHasWASAPIId) {
+            hr = enumerator->GetDevice(outputInfo->wasapiId.c_str(), &captureDevice_);
         } else {
-            std::fprintf(stderr, "[AudioEngine] 'SHT Virtual Input' not found — "
-                                 "install the SHT Virtual Audio driver\n");
+            hr = enumerator->GetDefaultAudioEndpoint(eRender, eConsole, &captureDevice_);
+        }
+        captureIsRender = true;
+        if (FAILED(hr) || !captureDevice_) {
+            std::fprintf(stderr, "[AudioEngine] Open loopback capture device failed: 0x%08X\n",
+                         static_cast<unsigned>(hr));
             enumerator->Release();
             return false;
         }
@@ -251,7 +264,9 @@ bool AudioEngine::open(const AudioConfig& cfg, const DeviceManager& dm) {
     }
 
     // ── Open render device ────────────────────────────────────────────────────
-    if (outputInfo) {
+    // Guard against ASIO entries that carry an empty wasapiId — fall back to
+    // the system default output rather than calling GetDevice(L"").
+    if (outputHasWASAPIId) {
         hr = enumerator->GetDevice(outputInfo->wasapiId.c_str(), &renderDevice_);
     } else {
         hr = enumerator->GetDefaultAudioEndpoint(eRender, eConsole, &renderDevice_);

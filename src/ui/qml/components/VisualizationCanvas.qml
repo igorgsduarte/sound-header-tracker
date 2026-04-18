@@ -183,7 +183,7 @@ Canvas {
                               : invertedZ *  scaleZOut
 
         // Z (forward/back) limited to ±10 % of radar radius
-        const maxZ = r * 0.10
+        const maxZ = r * 0.40
         rawOffsetZ = Math.max(-maxZ, Math.min(maxZ, rawOffsetZ))
 
         // Clamp combined displacement so icon stays within 80 % of radar radius
