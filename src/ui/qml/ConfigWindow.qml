@@ -187,6 +187,32 @@ Item {
                         }
                     }
 
+                    // Near-Field Attenuation toggle (BRT binaural)
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 8
+
+                        Switch {
+                            id: nearFieldSwitch
+                            checked: bridge.nearFieldEnabled
+                            onToggled: bridge.setNearFieldEnabled(checked)
+
+                            contentItem: Text {
+                                text: "Near-Field Attenuation"
+                                color: nearFieldSwitch.checked ? "#A78BFA" : "#8E8E93"
+                                font.pixelSize: 14
+                                leftPadding: nearFieldSwitch.indicator.width + 8
+                                verticalAlignment: Text.AlignVCenter
+                            }
+
+                            ToolTip.visible: hovered
+                            ToolTip.delay:   600
+                            ToolTip.text:    "Enables distance-based ILD compensation for sources at ~0.70 m.\n" +
+                                             "Applies only when BRT binaural engine is active (Games mode).\n" +
+                                             "Requires pipeline restart to take effect."
+                        }
+                    }
+
                     // Tracker host + port
                     RowLayout {
                         Layout.fillWidth: true

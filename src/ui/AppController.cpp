@@ -405,11 +405,13 @@ void AppController::applyConfigDelta(int               inputDevice,
 }
 
 void AppController::applyAudioSettings(double sampleRate, int bufferSize,
-                                       float smoothingFactor, bool exclusiveOutput) {
+                                       float smoothingFactor, bool exclusiveOutput,
+                                       bool nearFieldEnabled) {
     config_.engine.sampleRate       = sampleRate;
     config_.engine.bufferSize       = bufferSize;
     config_.engine.smoothingFactor  = smoothingFactor;
     config_.engine.exclusiveOutput  = exclusiveOutput;
+    config_.engine.nearFieldEnabled = nearFieldEnabled;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -508,6 +510,7 @@ bool AppController::persistConfig() const {
     root["engine"]["audio"]["input_channels"]  = config_.engine.inputChannels;
     root["engine"]["audio"]["output_channels"] = config_.engine.outputChannels;
     root["engine"]["audio"]["exclusive_output"] = config_.engine.exclusiveOutput;
+    root["engine"]["audio"]["near_field_enabled"] = config_.engine.nearFieldEnabled;
     root["engine"]["audio"]["smoothing_factor"] = config_.engine.smoothingFactor;
     root["engine"]["audio"]["backend"]          = config_.engine.audioBackend;
     root["engine"]["audio"]["asio_driver"]      = config_.engine.asioDriverName;

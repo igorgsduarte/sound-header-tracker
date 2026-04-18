@@ -372,12 +372,22 @@ bool AudioEngine::open(const AudioConfig& cfg, const DeviceManager& dm) {
     ringWriteFrame_     = 0;
     ringReadFrame_      = 0;
 
+    // ── BRT binaural engine ───────────────────────────────────────────────────
+    if (brtContext_.isAvailable()) {
+        if (brtContext_.initialize(cfg.sampleRate, static_cast<int>(cfg.bufferSize))) {
+            brtContext_.setNearField(cfg.nearFieldEnabled);
+            if (!cfg.hrtfPath.empty())
+                brtContext_.loadSOFA(cfg.hrtfPath);
+        }
+    }
+
     SHT_LOG_INFO("AudioEngine",
         "Stream opened  sr=" + std::to_string(static_cast<int>(cfg.sampleRate)) +
         "  buf=" + std::to_string(cfg.bufferSize) +
         "  mode=" + (cfg.engineMode == AudioEngineMode::StereoBinaural
                          ? "stereo-binaural" : "surround71-binaural") +
-        "  render_buf=" + std::to_string(renderBufferFrames_));
+        "  render_buf=" + std::to_string(renderBufferFrames_) +
+        "  brt=" + (brtContext_.isAvailable() ? "on" : "off"));
     return true;
 }
 
@@ -549,9 +559,21 @@ void AudioEngine::processBlock(std::size_t frames, float* output) {
         }
     }
 
-    // ── Encode → B-format → binaural stereo ──────────────────────────────────
+    // ── Encode → B-format → binaural stereo (fallback) ────────────────────────
+    // When BRT engine is available and initialized, bypass Ambisonics+BinauralRenderer.
+#ifdef SHT_HAS_BRT
+    if (engineMode_ == AudioEngineMode::Surround71Binaural) {
+        brtContext_.updateListenerOrientation(orientation.yaw, orientation.pitch,
+                                              orientation.roll);
+        brtContext_.process(expandedInput_, outLeft_, outRight_, frames);
+    } else {
+        ambisonics_.process(expandedInput_, frames, orientation, bformat_);
+        renderer_.process(bformat_, frames, outLeft_, outRight_);
+    }
+#else
     ambisonics_.process(expandedInput_, frames, orientation, bformat_);
     renderer_.process(bformat_, frames, outLeft_, outRight_);
+#endif
 
     for (std::size_t f = 0; f < frames; ++f) {
         output[f * 2 + 0] = outLeft_[f];

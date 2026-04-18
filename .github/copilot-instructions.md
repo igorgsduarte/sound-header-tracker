@@ -2,12 +2,15 @@
 
 ## Project Overview
 
-SHT is a real-time spatial audio engine (C++20). It captures 7.1 surround audio, converts it to first-order Ambisonics, rotates the sound field based on head orientation from OpenTrack (UDP), and renders binaural stereo via HRTF convolution. Target latency: 2-5 ms end-to-end.
+SHT is a real-time spatial audio engine (C++20). It captures 7.1 surround audio, spatialises each channel through a BRT Library binaural pipeline (SOFA HRTF, UPOLS convolution, near-field attenuation), and rotates the sound field in real time based on head orientation from OpenTrack (UDP), rendering binaural stereo output. Target latency: 2-5 ms end-to-end.
 
 ## Build & Test
 
 **Windows (Visual Studio CMake — `out\build\x64-Debug`):**
 ```powershell
+# First-time clone only: fetch BRT Library submodule
+git submodule update --init --recursive
+
 # Build
 cmd /c "call \"C:\Program Files\Microsoft Visual Studio\18\Community\Common7\Tools\VsDevCmd.bat\" -arch=x64 -host_arch=x64 >nul && cmake --build out\build\x64-Debug --config Debug --parallel"
 
@@ -28,6 +31,8 @@ make test         # Build + run all tests
 
 Optional CMake flags: `-DSHT_NATIVE_OPTIMIZATIONS=ON` (enables `-march=native`/`/arch:AVX2`). FFTW3 is auto-detected; without it, convolution falls back to time-domain.
 
+CMake automatically defines `SHT_HAS_BRT` when `extern/brtlibrary` is present. All BRT-specific code is guarded by `#ifdef SHT_HAS_BRT`; the legacy `Ambisonics + BinauralRenderer` path remains as a fallback.
+
 ## Architecture
 
 Two concurrent threads, coordinated lock-free:
@@ -37,15 +42,15 @@ Two concurrent threads, coordinated lock-free:
                                                       |
                                              getOrientation() subtracts zero-offset
                                                       |
-[PortAudio RT callback] 7.1 input -> IIR smooth (smoothingFactor_) -> Ambisonics (encode+rotate) -> BinauralRenderer (HRTF) -> stereo out
+[PortAudio RT callback] 7.1 input -> IIR smooth (smoothingFactor_) -> BRTContext (8 SourceModels + ListenerModel HRTF/SOFA + UPOLS + near-field) -> stereo out
 ```
 
 **Source layers:**
 - `src/app/` - Config (nlohmann/json), ProfileStore, RuntimeContract, bootstrap, mode validators
-- `src/audio/` - `AudioEngine` (RT callback), `Ambisonics` (7.1->B-format+rotation), `BinauralRenderer` (HRTF convolution->stereo)
+- `src/audio/` - `AudioEngine` (RT callback), `BRTContext` (BRT Library wrapper: 8 SourceModels at fixed 7.1 positions, `CListenerDirectHRTFConvolutionModel`, dynamic orientation via `CQuaternion`, UPOLS convolution, near-field attenuation), `Ambisonics` + `BinauralRenderer` (legacy fallback, used when `SHT_HAS_BRT` is not defined)
 - `src/tracking/` - `OpenTrackUDP` (dedicated UDP thread, lock-free atomic store)
 - `src/dsp/` - `SpatialMath` (Eigen rotation matrices), `Convolution` (overlap-save)
-- `src/hrtf/` - `HRTFLoader` (CIPIC CSV; SOFA stub falls back to synthetic)
+- `src/hrtf/` - `HRTFLoader` (CIPIC CSV; SOFA loaded via BRT's `CSOFAReader`; synthetic as final fallback)
 - `src/pipeline/` - `GameModePipeline` (7.1 binaural), `MusicModePipeline` (stereo binaural)
 - `src/ui/` - MVP presenters + three shell backends: `QtQmlAppShell` (production Qt6/QML), `ImGuiAppShell`, `Win32AppShell`. `AppBridge` connects presenters to any shell.
 - `src/util/` - `Orientation.h`, `LockFreeQueue.h` (SPSC ring buffer), `Timer.h`
@@ -79,7 +84,7 @@ The `sht_lib` static library contains all engine/DSP code and is linked by both 
 - No mutex
 - No blocking I/O
 
-All DSP objects (`Ambisonics`, `BinauralRenderer`) and scratch buffers are pre-allocated as members of `AudioEngine`. Hard limit: **512 samples** per block.
+All DSP objects (`BRTContext`, `Ambisonics`, `BinauralRenderer`) and scratch buffers are pre-allocated as members of `AudioEngine`. Hard limit: **512 samples** per block. `BRTContext::process()` uses pre-allocated `CMonoBuffer<float>` vectors (inheriting `std::vector`) — no heap allocation in the RT path.
 
 `smoothingFactor_` is an `std::atomic<float>` on both `AudioEngine` and `ASIOBackend`. It is updated in real-time via `AudioEngine::setSmoothingFactor(float)` without stopping the pipeline. The IIR formula applied to each new tracker packet:
 ```cpp
@@ -102,8 +107,14 @@ Custom macro-based (no GTest/Catch2). Each test file defines `EXPECT_TRUE`, `EXP
 ### UI / Presenter Pattern
 Presenters (`DashboardPresenter`, `SetupWizardPresenter`, etc.) are toolkit-agnostic and owned by `AppController`. They access the engine via `AppServices` and communicate back to the shell via `AppBridge`. QML files in `src/ui/qml/` are compiled into the binary by `qt_add_qml_module`.
 
+### BRT Library Conventions
+`BRTContext` wraps `BRTBase::CBRTManager` with a pimpl pattern. All BRT structural changes (create listener/source, connect, load HRTF) must occur between `BeginSetup()` / `EndSetup()` calls during `initialize()`. The RT path (`process()`) must never call `BeginSetup()`.
+
+8 `BRT::CSingleSourceDSP` instances are created at fixed 7.1 azimuths (FL +30°, FR -30°, C 0°, LFE pass-through, RL +110°, RR -110°, SL +90°, SR -90°) at 0.70 m in BRT Cartesian space (x=front, y=left, z=up). `CQuaternion::FromYawPitchRoll()` takes **radians**. SOFA is loaded by `BRTReaders::CSOFAReader::ReadHRTFFromSofa(path, hrtf, spatialResolution, TEXTRAPOLATION_METHOD)`.
+
 ### Known Gaps (do not paper over)
-- SOFA loading is a stub — always falls back to synthetic HRTF.
 - `tracker_host` config field is logged but the socket binds to `INADDR_ANY`.
 - `output_channels` in JSON is ignored; output is hardcoded to 2 channels.
 - `AudioConfig::exclusiveOutput` defaults to `true` across all config layers (`EngineConfig`, `AudioRoutingProfile`, `AudioConfig`). If the hardware rejects exclusive mode, the engine auto-falls back to shared mode with a log warning. The toggle is exposed via `AppBridge::exclusiveOutput` and the ConfigWindow "WASAPI Exclusive Mode" switch.
+- `AudioConfig::nearFieldEnabled` defaults to `true`. Near-field effect requires pipeline restart to take effect (applied in `AudioEngine::open()`). Toggle exposed via `AppBridge::nearFieldEnabled` and the ConfigWindow "Near-Field Attenuation" switch.
+- BRT v3.0.2 has internal bugs patched in our submodule: `GridsManager.hpp` wrong member names, `LibMySofaLoader.hpp` / `mysofa.h` `const char*` mismatches, `SofaReader.hpp` C++20 `u8string()` return type. Do not upgrade the submodule without re-validating these patches.

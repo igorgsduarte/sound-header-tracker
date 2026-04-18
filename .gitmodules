@@ -1,3 +1,6 @@
 [submodule "extern/imgui"]
 	path = extern/imgui
 	url = git@github.com:ocornut/imgui.git
+[submodule "extern/brtlibrary"]
+	path = extern/brtlibrary
+	url = https://github.com/GrupoDiana/BRTLibrary

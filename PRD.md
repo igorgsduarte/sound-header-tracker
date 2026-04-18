@@ -1,6 +1,6 @@
 # PRD — Estado Atual do Projeto
 
-> **Última atualização:** 2026-04-17
+> **Última atualização:** 2026-04-17 (Fase 3 completa — BRT Library integrada)
 
 ## 1. Visão geral
 
@@ -16,7 +16,7 @@ O produto recebe áudio multicanal (7.1 no modo Games, estéreo no modo Music) d
 Em termos práticos, o sistema combina duas pipelines:
 
 1. **Tracking:** OpenTrack envia dados de orientação por UDP.
-2. **Áudio:** um stream captura a entrada do device virtual próprio, converte para ambisonics de 1ª ordem, rotaciona o campo sonoro pela orientação atual e renderiza estéreo por HRTF.
+2. **Áudio:** um stream captura a entrada do device virtual próprio, passa cada canal por um `SourceModel` na BRT Library (HRTF real via arquivo SOFA, convolução UPOLS particionada, atenuação near-field), atualiza a orientação do listener em tempo real e renderiza binaural estéreo.
 
 O produto é **aplicativo desktop completo** com interface gráfica, modos de operação formais, perfis de usuário, catálogo de presets e driver de áudio virtual.
 
@@ -77,8 +77,13 @@ Entregar uma engine de baixa latência que:
 - listener UDP para receber orientação em graus do OpenTrack;
 - codificação de 7.1 para ambisonics de 1ª ordem;
 - rotação do campo ambisônico conforme a orientação do usuário;
-- renderização binaural por HRTF;
-- fallback para dataset HRTF sintético;
+- renderização binaural por HRTF via BRT Library (`CListenerDirectHRTFConvolutionModel`);
+- carregamento de HRTF em arquivo SOFA real via `BRTReaders::CSOFAReader`;
+- convolução particionada UPOLS ativa (padrão do `ListenerDirectHRTFConvolution` da BRT);
+- atenuação near-field configurável (`nearFieldEnabled`, distância padrão 0.70 m);
+- 8 SourceModels em posições fixas de azimute 7.1 (FL, FR, C, LFE pass-through, RL, RR, SL, SR);
+- orientação do listener atualizada dinamicamente via `CQuaternion::FromYawPitchRoll()`;
+- fallback para dataset HRTF sintético quando nenhum arquivo SOFA for fornecido;
 - suporte a WASAPI exclusive mode no Windows;
 
 **Arquitetura de aplicação:**
@@ -128,8 +133,6 @@ Entregar uma engine de baixa latência que:
 
 ### 5.2 Não implementado de forma completa
 
-- carregamento SOFA real: o método existe, mas cai em fallback sintético;
-- pipeline FFT particionada: interface menciona FFT, mas implementação usa convolução no domínio do tempo;
 - `output_channels` no JSON é ignorado no runtime (hardcoded 2 canais);
 - `tracker_host` não restringe a interface de escuta (bind em `INADDR_ANY`);
 - `DeviceManager::validateSelection()` declarado mas não chamado antes de abrir o stream;
@@ -137,7 +140,8 @@ Entregar uma engine de baixa latência que:
 - auto-detecção do processo em foco para trocar modo/preset;
 - tray mode e start with OS;
 - modo demo sem tracker;
-- library de HRTF personalizadas com download na UI.
+- library de HRTF personalizadas com download na UI;
+- ITD por circunferência da cabeça configurável na UI (BRT usa ITD medido do SOFA internamente).
 
 ---
 
@@ -166,8 +170,8 @@ Entregar uma engine de baixa latência que:
 │  MusicModePipeline (stereo → binaural, tracking opcional)            │
 ├───────────────────────────────────────────────────────────────────────┤
 │  Core Engine (real-time callback, lock-free)                          │
-│  AudioEngine │ Ambisonics │ BinauralRenderer │ DeviceManager          │
-│  OpenTrackUDP │ HRTFLoader │ SpatialMath │ Convolution                │
+│  AudioEngine │ BRTContext (BRT Library) │ HRTFLoader (SOFA/CIPIC)    │
+│  OpenTrackUDP │ SpatialMath │ Convolution (fallback)                  │
 └───────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -179,7 +183,7 @@ Entregar uma engine de baixa latência que:
 
 [PortAudio RT callback]
   input (7.1 ou estéreo) → IPipeline (GameMode ou MusicMode)
-    → AudioEngine → Ambisonics (encode + rotate) → BinauralRenderer (HRTF)
+    → AudioEngine → BRTContext (8 SourceModels + ListenerModel HRTF/SOFA + UPOLS + near-field)
     → estéreo interleavado → PortAudio output → headphones
 
 [Qt UI thread @ ~20 Hz]
@@ -275,9 +279,9 @@ Splash
 ### 8.5 HRTF
 
 1. **Se não houver HRTF externa disponível, o sistema não falha; usa um dataset sintético.**
-2. **SOFA não é suportado de fato na build atual; qualquer tentativa cai em fallback sintético.**
+2. **SOFA é suportado via `BRTReaders::CSOFAReader` dentro da BRT Library. Se o carregamento falhar, cai em fallback sintético.**
 3. **`hrtfUsingFallback` é exposto ao QML com indicação visual amarela na UI.**
-4. **As IRs são preparadas por caixa virtual antes da execução em tempo real.**
+4. **As IRs são preparadas na BRT Library na fase de setup (fora do callback RT).**
 
 ### 8.6 Tempo real
 
@@ -302,12 +306,13 @@ Splash
 4. **Falha ao abrir ou iniciar o stream de áudio impede `enableProcessing()` (retorna `false`).**
 5. **`enableProcessing()` retorna `false` se nenhum dispositivo de entrada/saída estiver configurado.**
 
-### 8.9 Modelo espacial
+### 8.9 Modelo espacial (BRT)
 
-1. **O canal W ambisônico não é alterado pela rotação.**
-2. **Os canais X, Y e Z são rotacionados pela orientação do listener via Eigen.**
-3. **A renderização binaural usa 8 caixas virtuais em posições fixas de cubo.**
-4. **O resultado final é normalizado pelo número de caixas virtuais.**
+1. **No modo Games com `SHT_HAS_BRT` ativo, o pipeline BRT substitui o Ambisonics/BinauralRenderer.**
+2. **8 SourceModels ficam em posições fixas no mundo (azimute: FL +30°, FR -30°, C 0°, RL +110°, RR -110°, SL +90°, SR -90°); a câmera gira via orientação do listener.**
+3. **CH3 (LFE) é somado diretamente ao mix estéreo sem passar pela HRTF.**
+4. **A orientação do listener é passada como `CQuaternion::FromYawPitchRoll(yaw, pitch, roll)` em radianos antes de cada bloco.**
+5. **Quando `SHT_HAS_BRT` não está definido, o fallback legado (`Ambisonics` + `BinauralRenderer`) continua ativo.**
 
 ---
 
@@ -327,6 +332,7 @@ Arquivo: `config/config.json`, schema version `2`.
       "input_channels": 1,
       "output_channels": 2,
       "exclusive_output": false,
+      "near_field_enabled": true,
       "smoothing_factor": 0.5
     },
     "tracking": { "host": "127.0.0.1", "port": 4242 },
@@ -355,10 +361,11 @@ Arquivo: `config/config.json`, schema version `2`.
 | `engine.audio.input_channels` | `1` | canais de entrada; Games usa 8, Music usa 2 |
 | `engine.audio.output_channels` | `2` | presente no JSON, **ignorado** no runtime |
 | `engine.audio.exclusive_output` | `false` | WASAPI exclusive mode no Windows |
+| `engine.audio.near_field_enabled` | `true` | atenuação near-field BRT (~0.70 m); requer restart |
 | `engine.audio.smoothing_factor` | `0.5` | suavização IIR da orientação (0–1) |
 | `engine.tracking.host` | `127.0.0.1` | logado; **não** restringe o bind do socket |
 | `engine.tracking.port` | `4242` | porta UDP do listener |
-| `engine.hrtf.path` | `""` | caminho para CIPIC/SOFA; vazio = sintético |
+| `engine.hrtf.path` | `""` | caminho para arquivo SOFA/CIPIC; vazio = sintético |
 | `app.debug_logging` | `false` | logs de diagnóstico |
 | `app.windows.preferred_gui_stack` | `qt6-widgets` | seleciona o shell de UI |
 | `profiles.active_profile_id` | `default-music` | ID do perfil carregado na abertura |
@@ -377,9 +384,9 @@ O sistema deve aceitar um arquivo JSON, e operar com defaults quando o arquivo n
 
 O sistema deve aceitar orientação da cabeça por UDP no protocolo binário do OpenTrack (6 doubles).
 
-### RF-03 — Modo Games: conversão espacial 7.1
+### RF-03 — Modo Games: renderização espacial 7.1
 
-O sistema deve transformar entrada 7.1 em ambisonics de 1ª ordem, rotacionar pelo yaw/pitch/roll do usuário e renderizar binaural estéreo.
+O sistema deve processar entrada 7.1 através de 8 SourceModels da BRT Library (posições fixas de azimute), atualizar a orientação do listener a cada bloco e renderizar binaural estéreo com HRTF SOFA e convolução UPOLS.
 
 ### RF-04 — Modo Music: renderização binaural estéreo
 
@@ -465,7 +472,8 @@ Usuários avançados confiam no que podem medir.
 - **nlohmann/json** (≥3.2) — parse de configuração
 - **Qt6** (Core, Gui, Quick, Qml, QuickControls2) — shell de produção
 - **FFTW3** — convolução FFT de alta performance (fallback: time-domain)
-- **libmysofa** — carregamento de SOFA (stub — não implementado de fato)
+- **BRTLibrary** (header-only, GPL-3; `extern/brtlibrary`) — engine binaural UPOLS + near-field + SOFA
+- **libmysofa** (pré-compilado, incluso no BRTLibrary) — carregamento de arquivos SOFA AES69-2022
 - https://github.com/VirtualDrivers/Virtual-Audio-Driver - driver de audio virtual
 
 ### 11.2 Dependências operacionais em runtime
@@ -488,7 +496,7 @@ O produto, no estado atual, pode ser considerado funcional quando:
 5. o botão ⏻ ativa o processamento e o radar começa a atualizar;
 6. a orientação de cabeça recebida do OpenTrack gira o campo sonoro em tempo real;
 7. a saída binaural responde ao movimento do usuário com latência ≤ 5 ms;
-8. a aplicação continua operando com fallback HRTF sintético;
+8. quando um arquivo SOFA válido é fornecido, a HRTF real é carregada; sem SOFA, o fallback sintético é aplicado com indicação visual na UI;
 9. a configuração é persistida após Save e restaurada na próxima abertura.
 
 ## 13. Design

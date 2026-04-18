@@ -25,6 +25,8 @@ struct EngineConfig {
     // mixer, preventing WASAPI loopback from capturing SHT's own output (feedback
     // loop). Falls back to shared mode automatically if the device rejects exclusive.
     bool        exclusiveOutput = true;
+    // Enable near-field attenuation in the BRT binaural renderer (~0.70m sources).
+    bool        nearFieldEnabled = true;
     // Head-tracking smoothing factor (0.0 = no smoothing, 1.0 = maximum).
     float       smoothingFactor = 0.5f;
     // Audio driver backend: "wasapi" (default) or "asio".

@@ -19,6 +19,8 @@ struct AudioRoutingProfile {
     // WASAPI loopback feedback loop. Falls back to shared mode if the hardware
     // rejects exclusive mode.
     bool        exclusiveOutput = true;
+    // Enable near-field attenuation in the BRT binaural renderer.
+    bool        nearFieldEnabled = true;
     // Audio driver backend: WASAPI (default) or ASIO (requires FlexASIO).
     AudioBackend backend        = AudioBackend::WASAPI;
     // ASIO driver name (used when backend == ASIO). Empty = use "FlexASIO".

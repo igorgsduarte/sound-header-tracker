@@ -34,6 +34,7 @@ class AppBridge : public QObject {
     Q_PROPERTY(double sampleRate READ sampleRate NOTIFY sampleRateChanged)
     Q_PROPERTY(int bufferSize READ bufferSize NOTIFY bufferSizeChanged)
     Q_PROPERTY(bool exclusiveOutput READ exclusiveOutput NOTIFY exclusiveOutputChanged)
+    Q_PROPERTY(bool nearFieldEnabled READ nearFieldEnabled NOTIFY nearFieldEnabledChanged)
 
     // Tracking config
     Q_PROPERTY(QString trackerHost READ trackerHost NOTIFY trackerHostChanged)
@@ -105,6 +106,7 @@ public:
     [[nodiscard]] double      sampleRate()        const;
     [[nodiscard]] int         bufferSize()        const;
     [[nodiscard]] bool        exclusiveOutput()   const;
+    [[nodiscard]] bool        nearFieldEnabled()  const;
     [[nodiscard]] QString     trackerHost()       const;
     [[nodiscard]] int         trackerPort()       const;
     [[nodiscard]] QString     hrtfPath()          const;
@@ -140,6 +142,7 @@ public:
     Q_INVOKABLE void setSampleRate(double rate);
     Q_INVOKABLE void setBufferSize(int size);
     Q_INVOKABLE void setExclusiveOutput(bool enabled);
+    Q_INVOKABLE void setNearFieldEnabled(bool enabled);
     Q_INVOKABLE void setTrackerHost(QString host);
     Q_INVOKABLE void setTrackerPort(int port);
     Q_INVOKABLE void setHrtfPath(QString path);
@@ -160,6 +163,7 @@ signals:
     void sampleRateChanged();
     void bufferSizeChanged();
     void exclusiveOutputChanged();
+    void nearFieldEnabledChanged();
     void trackerHostChanged();
     void trackerPortChanged();
     void hrtfPathChanged();
@@ -195,6 +199,7 @@ private:
     double  pendingSampleRate_;
     int     pendingBufferSize_;
     bool    pendingExclusiveOutput_;
+    bool    pendingNearFieldEnabled_;
     QString pendingTrackerHost_;
     int     pendingTrackerPort_;
     QString pendingHrtfPath_;

@@ -2,6 +2,7 @@
 #include "audio/Ambisonics.h"
 #include "audio/ASIOBackend.h"
 #include "audio/BinauralRenderer.h"
+#include "audio/BRTContext.h"
 #include "audio/DeviceManager.h"
 #include "hrtf/HRTFLoader.h"
 #include "tracking/OpenTrackUDP.h"
@@ -68,6 +69,9 @@ struct AudioConfig {
     // IIR smoothing factor applied to each new tracker packet.
     // 0.0 = no smoothing (raw orientation); approaching 1.0 = maximum smoothing.
     float           smoothingFactor     = 0.0f;
+    // BRT near-field effect: distance-based ILD compensation (~0.70 m source distance).
+    // Default true; only effective when SHT_HAS_BRT is defined.
+    bool            nearFieldEnabled    = true;
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -178,6 +182,7 @@ private:
     // Pre-allocated DSP objects (no heap allocation in audio thread)
     Ambisonics       ambisonics_;
     BinauralRenderer renderer_;
+    BRTContext       brtContext_;  // BRT binaural engine (active when SHT_HAS_BRT defined)
 
     // Pre-allocated scratch buffers
     float bformat_[kAmbiChannels][kMaxBlockSize]{};

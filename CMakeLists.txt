@@ -160,6 +160,8 @@ set(SHT_SOURCES
     # ASIO audio backend
     src/audio/ASIOContext.cpp
     src/audio/ASIOBackend.cpp
+    # BRT binaural engine
+    src/audio/BRTContext.cpp
     # Utility
     src/util/Logger.cpp
 )
@@ -181,6 +183,37 @@ if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/extern/asio-sdk/asio_iface.h")
     message(STATUS "ASIO SDK found — ASIO backend enabled")
 else()
     message(STATUS "ASIO SDK not found in extern/asio-sdk/ — ASIO backend disabled (WASAPI only)")
+endif()
+
+# ─────────────────────────────────────────────────────────────────────────────
+# BRTLibrary detection (header-only, GPL-3)
+# ─────────────────────────────────────────────────────────────────────────────
+set(BRT_DIR ${CMAKE_CURRENT_SOURCE_DIR}/extern/brtlibrary)
+if(EXISTS "${BRT_DIR}/include/BRTLibrary.h")
+    add_library(brtlibrary INTERFACE)
+    target_include_directories(brtlibrary INTERFACE
+        ${BRT_DIR}/include
+        ${BRT_DIR}/include/third_party_libraries
+        ${BRT_DIR}/include/third_party_libraries/eigen
+        ${BRT_DIR}/include/third_party_libraries/libmysofa/include
+        ${BRT_DIR}/include/third_party_libraries/boost_circular_buffer
+    )
+
+    if(WIN32)
+        set(BRT_MYSOFA_DIR ${BRT_DIR}/include/third_party_libraries/libmysofa/lib/vs/x64)
+        target_link_libraries(brtlibrary INTERFACE
+            optimized ${BRT_MYSOFA_DIR}/Release/mysofa.lib
+            debug     ${BRT_MYSOFA_DIR}/Debug/mysofa.lib
+            optimized ${BRT_MYSOFA_DIR}/Release/zlibstatic.lib
+            debug     ${BRT_MYSOFA_DIR}/Debug/zlibstaticd.lib
+        )
+    endif()
+
+    target_compile_definitions(brtlibrary INTERFACE SHT_HAS_BRT)
+    target_link_libraries(sht_lib PUBLIC brtlibrary)
+    message(STATUS "BRTLibrary found — BRT binaural rendering enabled")
+else()
+    message(STATUS "BRTLibrary not found in extern/brtlibrary/ — using fallback Ambisonics renderer")
 endif()
 
 target_link_libraries(sht_lib
