@@ -65,6 +65,9 @@ struct AudioConfig {
     double          lossTimeoutMs       = 500.0;
     // Duration (ms) for the full return-to-centre slerp after loss is detected.
     double          returnToNeutralMs   = 1500.0;
+    // IIR smoothing factor applied to each new tracker packet.
+    // 0.0 = no smoothing (raw orientation); approaching 1.0 = maximum smoothing.
+    float           smoothingFactor     = 0.0f;
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -105,6 +108,13 @@ public:
     }
     [[nodiscard]] bool isBypassed() const noexcept {
         return bypass_.load(std::memory_order_acquire);
+    }
+
+    // Update the IIR smoothing factor without restarting the audio stream.
+    // Thread-safe: uses atomic store with relaxed ordering.
+    void setSmoothingFactor(float v) noexcept {
+        smoothingFactor_.store(v, std::memory_order_relaxed);
+        if (asioBackend_) asioBackend_->setSmoothingFactor(v);
     }
 
     // dm is used to resolve device indices to WASAPI endpoint IDs.
@@ -197,6 +207,7 @@ private:
     uint64_t        lossTimeoutSamples_{24000};    // 500 ms @ 48 kHz
     uint64_t        returnToNeutralSamples_{72000}; // 1500 ms @ 48 kHz
 
+    std::atomic<float>    smoothingFactor_{0.0f};
     std::atomic<double>   lastCallbackMs_{0.0};
     std::atomic<uint64_t> dropoutCount_{0};
     Timer                 callbackTimer_;

@@ -123,6 +123,12 @@ public:
     void startTrackerOnPipeline();
     void stopTrackerOnPipeline();
 
+    // Zero the tracker orientation on the active pipeline.
+    void zeroTrackerOnPipeline() noexcept;
+
+    // Apply smoothing factor to the running pipeline without restarting audio.
+    void updateSmoothingFactor(float v) noexcept;
+
     // Access the device manager (needed by presenters that enumerate devices).
     [[nodiscard]] DeviceManager& deviceManager() noexcept { return deviceMgr_; }
     [[nodiscard]] const DeviceManager& deviceManager() const noexcept { return deviceMgr_; }

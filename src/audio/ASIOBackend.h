@@ -63,6 +63,7 @@ public:
     void setTracker(OpenTrackUDP* tracker) noexcept { tracker_ = tracker; }
     void setBypass(bool bypass) noexcept { bypass_.store(bypass, std::memory_order_release); }
     [[nodiscard]] bool isBypassed() const noexcept { return bypass_.load(std::memory_order_acquire); }
+    void setSmoothingFactor(float v) noexcept { smoothingFactor_.store(v, std::memory_order_relaxed); }
 
     // Opens the ASIO stream. driverName must match an entry from ASIOContext.
     // Returns false if the driver is not found, cannot be initialised, or
@@ -147,6 +148,7 @@ private:
 
     std::atomic<bool>     running_{false};
     std::atomic<bool>     bypass_{false};
+    std::atomic<float>    smoothingFactor_{0.0f};
     std::atomic<double>   lastCallbackMs_{0.0};
     std::atomic<uint64_t> dropoutCount_{0};
     Timer                 callbackTimer_;

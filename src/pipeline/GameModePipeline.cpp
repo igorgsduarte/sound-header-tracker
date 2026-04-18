@@ -61,6 +61,7 @@ bool GameModePipeline::prepare(const AppProfile& profile, DeviceManager& devMgr)
     audioCfg.exclusiveOutput = profile.audio.exclusiveOutput;
     audioCfg.backend        = profile.audio.backend;
     audioCfg.asioDriverName = profile.audio.asioDriverName;
+    audioCfg.smoothingFactor = profile.audio.smoothingFactor;
     audioCfg.engineMode     = AudioEngineMode::Surround71Binaural;
 
     AudioStreamRequest request;
@@ -160,6 +161,14 @@ void GameModePipeline::startTracker(const std::string& host, int port) {
 
 void GameModePipeline::stopTracker() {
     tracker_.stop();
+}
+
+void GameModePipeline::zeroTracker() noexcept {
+    tracker_.zero();
+}
+
+void GameModePipeline::setSmoothingFactor(float v) noexcept {
+    engine_.setSmoothingFactor(v);
 }
 
 SpatialRadarViewModel GameModePipeline::spatialSnapshot() const {

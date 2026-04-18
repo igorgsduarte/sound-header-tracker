@@ -23,6 +23,8 @@ struct AudioRoutingProfile {
     AudioBackend backend        = AudioBackend::WASAPI;
     // ASIO driver name (used when backend == ASIO). Empty = use "FlexASIO".
     std::string  asioDriverName;
+    // IIR smoothing factor for orientation (0.0 = raw; approaching 1.0 = maximum).
+    float        smoothingFactor = 0.0f;
 };
 
 struct TrackerProfile {

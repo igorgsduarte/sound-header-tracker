@@ -33,6 +33,14 @@ public:
     }
     virtual void stopTracker() {}
 
+    // Zero the tracker orientation: captures the current head position as
+    // (0,0,0) so all future readings are relative to this snapshot.
+    virtual void zeroTracker() noexcept {}
+
+    // Update IIR smoothing factor without restarting the audio stream.
+    // v = 0.0 means no smoothing; v = 1.0 means maximum smoothing.
+    virtual void setSmoothingFactor(float v) noexcept { (void)v; }
+
     // ── Spatial radar visualization ──────────────────────────────────────────
     // Returns a lightweight snapshot of spatial data for UI visualization.
     // This method is lock-free and safe to call from the UI thread at ~10-30 Hz.

@@ -40,6 +40,8 @@ public:
 
     void startTracker(const std::string& host, int port) override;
     void stopTracker() override;
+    void zeroTracker() noexcept override;
+    void setSmoothingFactor(float v) noexcept override;
 
 private:
     AppProfile   profile_;

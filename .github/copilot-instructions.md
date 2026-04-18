@@ -33,9 +33,11 @@ Optional CMake flags: `-DSHT_NATIVE_OPTIMIZATIONS=ON` (enables `-march=native`/`
 Two concurrent threads, coordinated lock-free:
 
 ```
-[OpenTrackUDP thread]   UDP "yaw,pitch,roll" -> std::atomic<Orientation>
+[OpenTrackUDP thread]   UDP "yaw,pitch,roll" -> seqlock atomics (raw + offset)
                                                       |
-[PortAudio RT callback] 7.1 input -> Ambisonics (encode+rotate) -> BinauralRenderer (HRTF) -> stereo out
+                                             getOrientation() subtracts zero-offset
+                                                      |
+[PortAudio RT callback] 7.1 input -> IIR smooth (smoothingFactor_) -> Ambisonics (encode+rotate) -> BinauralRenderer (HRTF) -> stereo out
 ```
 
 **Source layers:**
@@ -67,6 +69,8 @@ The `sht_lib` static library contains all engine/DSP code and is linked by both 
 ### Orientation Units
 `Orientation` stores **degrees**. OpenTrack UDP, `AudioEngine`, and `Ambisonics` all operate in degrees. Call `Orientation::degreesToRadians()` only when feeding values to trig functions. `fromDegrees()` is `[[deprecated]]` — use `degreesToRadians()` instead.
 
+`OpenTrackUDP::zero()` can be called from any thread (UI thread safe). It snapshots the current raw orientation and stores it as the zero reference. `getOrientation()` subtracts this offset before returning, so all downstream code sees relative orientation. Offsets are stored as `std::atomic<float>` with `memory_order_release` on write and `memory_order_acquire` on read. The "Centralizar Áudio" button in ConfigWindow triggers `AppBridge::zeroTracker()` → `AppController::zeroTrackerOnPipeline()` → `IPipeline::zeroTracker()`.
+
 ### Ambisonics Rotation Convention
 `SpatialMath::ambisonicsRotationMatrix()` applies **`R3.transpose()`** (the inverse rotation) to the B-format XYZ channels. This counter-rotates the sound field against the listener's head movement, keeping all sound sources anchored in world space. For an orthogonal matrix, `R^-1 = R^T`. Example: listener yaw = +90° (head left) → front source (X=1) appears at Y=-1 (listener's right).
 
@@ -77,8 +81,17 @@ The `sht_lib` static library contains all engine/DSP code and is linked by both 
 
 All DSP objects (`Ambisonics`, `BinauralRenderer`) and scratch buffers are pre-allocated as members of `AudioEngine`. Hard limit: **512 samples** per block.
 
+`smoothingFactor_` is an `std::atomic<float>` on both `AudioEngine` and `ASIOBackend`. It is updated in real-time via `AudioEngine::setSmoothingFactor(float)` without stopping the pipeline. The IIR formula applied to each new tracker packet:
+```cpp
+smoothOrientation_.yaw = raw.yaw * (1.0f - alpha) + smoothOrientation_.yaw * alpha;
+// (same for pitch and roll)
+```
+When `alpha < 0.001f` the raw value is used directly (no smoothing).
+
 ### Lock-Free Sharing
-`OpenTrackUDP` writes orientation to `std::atomic` fields (generation counter pattern). `AudioEngine` reads with `memory_order_acquire`. No mutex in the audio hot path.
+`OpenTrackUDP` writes orientation to `std::atomic` fields (generation counter / seqlock pattern). `AudioEngine` reads with `memory_order_acquire`. No mutex in the audio hot path.
+
+The zeroing offset (`yawOffset_`, `pitchOffset_`, `rollOffset_`) is also stored in `std::atomic<float>` fields inside `OpenTrackUDP`. `zero()` stores with `memory_order_release`; `getOrientation()` reads with `memory_order_acquire`.
 
 ### Test Framework
 Custom macro-based (no GTest/Catch2). Each test file defines `EXPECT_TRUE`, `EXPECT_NEAR`, `EXPECT_FALSE` macros and tracks counts in `gTestsPassed`/`gTestsFailed`. `main()` returns the failure count.

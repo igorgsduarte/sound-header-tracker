@@ -288,6 +288,99 @@ Item {
                         onMoved: bridge.setSmoothingFactor(value)
                     }
 
+                    // ── Centralizar Áudio ─────────────────────────────────────
+                    Item { Layout.preferredHeight: 4 }
+
+                    Text {
+                        text: "Head Tracking"
+                        color: "#8E8E93"
+                        font.pixelSize: 12
+                        font.weight: Font.Medium
+                    }
+
+                    // Zero / centre button
+                    Button {
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 36
+                        text: "⊕  Centralizar Áudio"
+
+                        background: Rectangle {
+                            color:        parent.hovered ? "#3A3A3C" : "#2C2C2E"
+                            radius:       8
+                            border.color: "#3A3A3C"
+                            border.width: 1
+                        }
+
+                        contentItem: Text {
+                            text:  parent.text
+                            color: "#7B1FA2"
+                            font.pixelSize: 12
+                            font.weight:    Font.Medium
+                            horizontalAlignment: Text.AlignHCenter
+                            verticalAlignment:   Text.AlignVCenter
+                        }
+
+                        onClicked: bridge.zeroTracker()
+
+                        ToolTip.visible: hovered
+                        ToolTip.delay:   400
+                        ToolTip.text:    "Set current head orientation as centre (0°, 0°, 0°)"
+                    }
+
+                    // Live tracking indicator grid
+                    Rectangle {
+                        Layout.fillWidth: true
+                        color: "#1C1C1E"
+                        radius: 8
+                        border.color: "#3A3A3C"
+                        border.width: 1
+                        implicitHeight: trackGrid.implicitHeight + 16
+
+                        GridLayout {
+                            id: trackGrid
+                            anchors { left: parent.left; right: parent.right; top: parent.top; margins: 10 }
+                            columns: 3
+                            columnSpacing: 12
+                            rowSpacing: 4
+
+                            // Row 1: Yaw, Pitch, Roll
+                            Text { text: "Yaw";   color: "#8E8E93"; font.pixelSize: 10 }
+                            Text { text: "Pitch"; color: "#8E8E93"; font.pixelSize: 10 }
+                            Text { text: "Roll";  color: "#8E8E93"; font.pixelSize: 10 }
+
+                            Text {
+                                text: bridge.trackYaw.toFixed(1) + "°"
+                                color: "#CCCCCC"; font.pixelSize: 11; font.family: "monospace"
+                            }
+                            Text {
+                                text: bridge.trackPitch.toFixed(1) + "°"
+                                color: "#CCCCCC"; font.pixelSize: 11; font.family: "monospace"
+                            }
+                            Text {
+                                text: bridge.trackRoll.toFixed(1) + "°"
+                                color: "#CCCCCC"; font.pixelSize: 11; font.family: "monospace"
+                            }
+
+                            // Row 2: X, Y, Z
+                            Text { text: "X (cm)"; color: "#8E8E93"; font.pixelSize: 10 }
+                            Text { text: "Y (cm)"; color: "#8E8E93"; font.pixelSize: 10 }
+                            Text { text: "Z (cm)"; color: "#8E8E93"; font.pixelSize: 10 }
+
+                            Text {
+                                text: bridge.trackX.toFixed(1)
+                                color: "#CCCCCC"; font.pixelSize: 11; font.family: "monospace"
+                            }
+                            Text {
+                                text: bridge.trackY.toFixed(1)
+                                color: "#CCCCCC"; font.pixelSize: 11; font.family: "monospace"
+                            }
+                            Text {
+                                text: bridge.trackZ.toFixed(1)
+                                color: "#CCCCCC"; font.pixelSize: 11; font.family: "monospace"
+                            }
+                        }
+                    }
+
                     // ── Diagnostics ──────────────────────────────────────────
                     Item { Layout.preferredHeight: 6 }
 

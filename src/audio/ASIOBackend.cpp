@@ -303,7 +303,15 @@ void ASIOBackend::processBlock(long bufferIndex, std::size_t frames) {
         if (gen != lastSeenGeneration_) {
             lastSeenGeneration_ = gen;
             staleSamples_       = 0;
-            smoothOrientation_  = tracker_->getOrientation();
+            const Orientation raw = tracker_->getOrientation();
+            const float alpha = smoothingFactor_.load(std::memory_order_relaxed);
+            if (alpha < 0.001f) {
+                smoothOrientation_ = raw;
+            } else {
+                smoothOrientation_.yaw   = raw.yaw   * (1.0f - alpha) + smoothOrientation_.yaw   * alpha;
+                smoothOrientation_.pitch = raw.pitch * (1.0f - alpha) + smoothOrientation_.pitch * alpha;
+                smoothOrientation_.roll  = raw.roll  * (1.0f - alpha) + smoothOrientation_.roll  * alpha;
+            }
         } else {
             staleSamples_ += frames;
         }

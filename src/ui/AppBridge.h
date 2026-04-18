@@ -85,6 +85,14 @@ class AppBridge : public QObject {
     // Cumulative count of output-underflow callbacks since last pipeline start
     Q_PROPERTY(quint64 dropoutCount READ dropoutCount NOTIFY dropoutCountChanged)
 
+    // Live head-tracking values (updated at ~20 Hz from the radar tick)
+    Q_PROPERTY(float trackYaw   READ trackYaw   NOTIFY trackingDataChanged)
+    Q_PROPERTY(float trackPitch READ trackPitch NOTIFY trackingDataChanged)
+    Q_PROPERTY(float trackRoll  READ trackRoll  NOTIFY trackingDataChanged)
+    Q_PROPERTY(float trackX     READ trackX     NOTIFY trackingDataChanged)
+    Q_PROPERTY(float trackY     READ trackY     NOTIFY trackingDataChanged)
+    Q_PROPERTY(float trackZ     READ trackZ     NOTIFY trackingDataChanged)
+
 public:
     explicit AppBridge(AppConfig config, std::string configPath, QObject* parent = nullptr);
     ~AppBridge() override;
@@ -115,10 +123,17 @@ public:
     [[nodiscard]] QString     appState()             const;
     [[nodiscard]] double      dspLatencyMs()         const;
     [[nodiscard]] quint64     dropoutCount()         const;
+    [[nodiscard]] float       trackYaw()             const { return trackYaw_; }
+    [[nodiscard]] float       trackPitch()           const { return trackPitch_; }
+    [[nodiscard]] float       trackRoll()            const { return trackRoll_; }
+    [[nodiscard]] float       trackX()               const { return trackX_; }
+    [[nodiscard]] float       trackY()               const { return trackY_; }
+    [[nodiscard]] float       trackZ()               const { return trackZ_; }
 
     // ── Invokable methods ─────────────────────────────────────────────────────
     Q_INVOKABLE void toggleProcessing();
     Q_INVOKABLE void toggleTracking();
+    Q_INVOKABLE void zeroTracker();
     Q_INVOKABLE void saveConfig();
     Q_INVOKABLE void setOutputDevice(int index);
     Q_INVOKABLE void setInputDevice(int index);
@@ -157,6 +172,9 @@ signals:
     void dspLatencyMsChanged();
     void dropoutCountChanged();
 
+    // Emitted at ~20 Hz when live tracking values update.
+    void trackingDataChanged();
+
     // Emitted at ~20 Hz for the visualization canvas.
     // sources: list of maps with keys "azimuth", "elevation", "intensity", "color"
     // headX/headY/headZ: head position in centimetres from OpenTrack
@@ -186,6 +204,14 @@ private:
     bool    trackingEnabled_{true};
     QString lastError_;
     QString appState_{"loading"};
+
+    // Cached live tracking values (updated at ~20 Hz in onRadarTick).
+    float   trackYaw_{0.0f};
+    float   trackPitch_{0.0f};
+    float   trackRoll_{0.0f};
+    float   trackX_{0.0f};
+    float   trackY_{0.0f};
+    float   trackZ_{0.0f};
 
     // Cached generation counter from the last radar tick; used to detect
     // whether OpenTrack is actively sending packets (not just socket-bound).

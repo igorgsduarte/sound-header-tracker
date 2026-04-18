@@ -15,6 +15,7 @@
 #include "app/RuntimeContract.h"
 #include "app/DependencyValidator.h"
 #include "audio/DeviceManager.h"
+#include "tracking/OpenTrackUDP.h"
 #include "util/Orientation.h"
 #include "util/LockFreeQueue.h"
 #include "dsp/SpatialMath.h"
@@ -654,6 +655,65 @@ static void test_ambisonics_rotation_direction() {
 
 // ─────────────────────────────────────────────────────────────────────────────
 
+// 25. OpenTrackUDP zero() with default (0,0,0) orientation returns zero
+static void test_opentrack_zero_default() {
+    OpenTrackUDP tracker;
+    // Tracker is not started; raw orientation is (0,0,0).
+    tracker.zero();
+    const Orientation o = tracker.getOrientation();
+    EXPECT_NEAR(o.yaw,   0.0f, 1e-4f);
+    EXPECT_NEAR(o.pitch, 0.0f, 1e-4f);
+    EXPECT_NEAR(o.roll,  0.0f, 1e-4f);
+}
+
+// 26. IIR smoothing identity: alpha=0.0 passes raw orientation unchanged
+static void test_iir_smoothing_identity() {
+    Orientation raw{30.0f, -15.0f, 5.0f};
+    Orientation smoothed{0.0f, 0.0f, 0.0f};
+    constexpr float alpha = 0.0f;
+    smoothed.yaw   = raw.yaw   * (1.0f - alpha) + smoothed.yaw   * alpha;
+    smoothed.pitch = raw.pitch * (1.0f - alpha) + smoothed.pitch * alpha;
+    smoothed.roll  = raw.roll  * (1.0f - alpha) + smoothed.roll  * alpha;
+    EXPECT_NEAR(smoothed.yaw,   30.0f,  1e-4f);
+    EXPECT_NEAR(smoothed.pitch, -15.0f, 1e-4f);
+    EXPECT_NEAR(smoothed.roll,   5.0f,  1e-4f);
+}
+
+// 27. ProfileStore propagates smoothingFactor from engine config into profiles
+static void test_profile_store_smoothing_factor() {
+    const std::string path = writeTempConfig(
+        "usa-smoothing-test.json",
+        R"({
+            "schema_version": 2,
+            "engine": {
+                "audio": {
+                    "sample_rate": 48000,
+                    "buffer_size": 64,
+                    "smoothing_factor": 0.75,
+                    "input_channels": 2,
+                    "output_channels": 2
+                },
+                "tracking": { "host": "127.0.0.1", "port": 4242, "prediction_horizon_ms": 0.0 },
+                "hrtf": { "path": "" }
+            },
+            "app": { "debug_logging": false },
+            "profiles": {
+                "active_profile_id": "p1",
+                "items": [{ "id": "p1", "name": "Test", "mode": "music", "tracking_enabled": false }]
+            }
+        })");
+
+    const ConfigLoadResult result = loadAppConfig(path);
+    EXPECT_NEAR(static_cast<float>(result.config.engine.smoothingFactor), 0.75f, 1e-4f);
+
+    ProfileStore store;
+    const auto profiles = store.loadAll(result.config);
+    EXPECT_TRUE(!profiles.empty());
+    EXPECT_NEAR(profiles[0].audio.smoothingFactor, 0.75f, 1e-4f);
+
+    std::filesystem::remove(path);
+}
+
 int main() {
     test_orientation_arithmetic();
     test_orientation_degrees_to_radians();
@@ -681,6 +741,11 @@ int main() {
     test_dependency_validator_games_mode_requires_tracker();
     test_profile_store_validate_bad_channels();
     test_ambisonics_rotation_direction();
+
+    // Phase 2 — zeroing, IIR smoothing
+    test_opentrack_zero_default();
+    test_iir_smoothing_identity();
+    test_profile_store_smoothing_factor();
 
     int total = gTestsPassed + gTestsFailed;
     std::printf("[results] %d/%d tests passed\n", gTestsPassed, total);

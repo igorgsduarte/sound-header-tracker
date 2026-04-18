@@ -238,6 +238,14 @@ void AppController::stopTrackerOnPipeline() {
     }
 }
 
+void AppController::zeroTrackerOnPipeline() noexcept {
+    if (pipeline_) pipeline_->zeroTracker();
+}
+
+void AppController::updateSmoothingFactor(float v) noexcept {
+    if (pipeline_) pipeline_->setSmoothingFactor(v);
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // IAppServices
 // ─────────────────────────────────────────────────────────────────────────────

@@ -60,6 +60,7 @@ bool MusicModePipeline::prepare(const AppProfile& profile, DeviceManager& devMgr
     audioCfg.exclusiveOutput = profile.audio.exclusiveOutput;
     audioCfg.backend        = profile.audio.backend;
     audioCfg.asioDriverName = profile.audio.asioDriverName;
+    audioCfg.smoothingFactor = profile.audio.smoothingFactor;
     audioCfg.engineMode     = AudioEngineMode::StereoBinaural;
 
     AudioStreamRequest request;
@@ -167,6 +168,14 @@ void MusicModePipeline::startTracker(const std::string& host, int port) {
 
 void MusicModePipeline::stopTracker() {
     if (tracker_) tracker_->stop();
+}
+
+void MusicModePipeline::zeroTracker() noexcept {
+    if (tracker_) tracker_->zero();
+}
+
+void MusicModePipeline::setSmoothingFactor(float v) noexcept {
+    engine_.setSmoothingFactor(v);
 }
 
 SpatialRadarViewModel MusicModePipeline::spatialSnapshot() const {

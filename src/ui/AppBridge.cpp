@@ -208,6 +208,10 @@ void AppBridge::toggleTracking() {
     emit trackerReceivingDataChanged();
 }
 
+void AppBridge::zeroTracker() {
+    controller_->zeroTrackerOnPipeline();
+}
+
 void AppBridge::saveConfig() {
     // Apply device/tracking/HRTF delta first.
     controller_->applyConfigDelta(
@@ -277,6 +281,7 @@ void AppBridge::setHrtfPath(QString path) {
 
 void AppBridge::setSmoothingFactor(double v) {
     pendingSmoothingFactor_ = v;
+    controller_->updateSmoothingFactor(static_cast<float>(v));
     // Do not emit here — emitted in saveConfig() consistent with other setters.
 }
 
@@ -348,6 +353,15 @@ void AppBridge::onRadarTick() {
     }
 
     const SpatialRadarViewModel snapshot = controller_->spatialRadarSnapshot();
+
+    // Update live tracking properties and notify QML.
+    trackYaw_   = snapshot.headOrientation.yaw;
+    trackPitch_ = snapshot.headOrientation.pitch;
+    trackRoll_  = snapshot.headOrientation.roll;
+    trackX_     = snapshot.headPosition.x;
+    trackY_     = snapshot.headPosition.y;
+    trackZ_     = snapshot.headPosition.z;
+    emit trackingDataChanged();
 
     QVariantList sources;
     sources.reserve(static_cast<int>(snapshot.sources.size()));

@@ -81,6 +81,7 @@ bool AudioEngine::open(const AudioConfig& cfg, const DeviceManager& dm) {
         }
         asioBackend_->setTracker(tracker_);
         asioBackend_->setBypass(bypass_.load(std::memory_order_acquire));
+        asioBackend_->setSmoothingFactor(cfg.smoothingFactor);
 
         ASIOStreamConfig asioCfg;
         asioCfg.driverName     = cfg.asioDriverName.empty() ? "FlexASIO" : cfg.asioDriverName;
@@ -364,6 +365,7 @@ bool AudioEngine::open(const AudioConfig& cfg, const DeviceManager& dm) {
     sampleRate_       = cfg.sampleRate;
     lossTimeoutSamples_     = static_cast<uint64_t>(cfg.lossTimeoutMs     * cfg.sampleRate / 1000.0);
     returnToNeutralSamples_ = static_cast<uint64_t>(cfg.returnToNeutralMs * cfg.sampleRate / 1000.0);
+    smoothingFactor_.store(cfg.smoothingFactor, std::memory_order_relaxed);
     lastSeenGeneration_ = 0;
     staleSamples_       = 0;
     smoothOrientation_  = {};
@@ -491,7 +493,15 @@ void AudioEngine::processBlock(std::size_t frames, float* output) {
         if (gen != lastSeenGeneration_) {
             lastSeenGeneration_ = gen;
             staleSamples_       = 0;
-            smoothOrientation_  = tracker_->getOrientation();
+            const Orientation raw = tracker_->getOrientation();
+            const float alpha = smoothingFactor_.load(std::memory_order_relaxed);
+            if (alpha < 0.001f) {
+                smoothOrientation_ = raw;
+            } else {
+                smoothOrientation_.yaw   = raw.yaw   * (1.0f - alpha) + smoothOrientation_.yaw   * alpha;
+                smoothOrientation_.pitch = raw.pitch * (1.0f - alpha) + smoothOrientation_.pitch * alpha;
+                smoothOrientation_.roll  = raw.roll  * (1.0f - alpha) + smoothOrientation_.roll  * alpha;
+            }
         } else {
             staleSamples_ += frames;
             if (staleSamples_ > lossTimeoutSamples_ && returnToNeutralSamples_ > 0) {

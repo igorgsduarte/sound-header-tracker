@@ -176,14 +176,41 @@ Orientation OpenTrackUDP::getOrientation() const noexcept {
         float r = orientationState_.roll.load(std::memory_order_relaxed);
         std::atomic_thread_fence(std::memory_order_acquire);
         if (orientationState_.generation.load(std::memory_order_relaxed) == gen) {
-            return {y, p, r};
+            return {y - yawOffset_.load(std::memory_order_acquire),
+                    p - pitchOffset_.load(std::memory_order_acquire),
+                    r - rollOffset_.load(std::memory_order_acquire)};
         }
     }
     return {
-        orientationState_.yaw.load(std::memory_order_relaxed),
-        orientationState_.pitch.load(std::memory_order_relaxed),
-        orientationState_.roll.load(std::memory_order_relaxed),
+        orientationState_.yaw.load(std::memory_order_relaxed)   - yawOffset_.load(std::memory_order_acquire),
+        orientationState_.pitch.load(std::memory_order_relaxed) - pitchOffset_.load(std::memory_order_acquire),
+        orientationState_.roll.load(std::memory_order_relaxed)  - rollOffset_.load(std::memory_order_acquire),
     };
+}
+
+void OpenTrackUDP::zero() noexcept {
+    // Read raw orientation using the seqlock and store as offset.
+    for (int attempt = 0; attempt < 64; ++attempt) {
+        uint32_t gen = orientationState_.generation.load(std::memory_order_acquire);
+        if (gen & 1u) continue;
+        float y = orientationState_.yaw.load(std::memory_order_relaxed);
+        float p = orientationState_.pitch.load(std::memory_order_relaxed);
+        float r = orientationState_.roll.load(std::memory_order_relaxed);
+        std::atomic_thread_fence(std::memory_order_acquire);
+        if (orientationState_.generation.load(std::memory_order_relaxed) == gen) {
+            yawOffset_.store(y, std::memory_order_release);
+            pitchOffset_.store(p, std::memory_order_release);
+            rollOffset_.store(r, std::memory_order_release);
+            return;
+        }
+    }
+    // Fallback: best-effort values even if seqlock did not quiesce.
+    yawOffset_.store(orientationState_.yaw.load(std::memory_order_relaxed),
+                     std::memory_order_release);
+    pitchOffset_.store(orientationState_.pitch.load(std::memory_order_relaxed),
+                       std::memory_order_release);
+    rollOffset_.store(orientationState_.roll.load(std::memory_order_relaxed),
+                      std::memory_order_release);
 }
 
 HeadPosition OpenTrackUDP::getPosition() const noexcept {
