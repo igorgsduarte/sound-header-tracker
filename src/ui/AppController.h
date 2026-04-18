@@ -106,13 +106,17 @@ public:
     // Call persistConfig() afterwards to save to disk.
     void applyAudioSettings(double sampleRate, int bufferSize,
                             float smoothingFactor, bool exclusiveOutput, bool nearFieldEnabled,
-                            float headCircumferenceCm, bool itdEnabled, bool hrtfInterpolationEnabled);
+                            float headCircumferenceCm, bool itdEnabled, bool hrtfInterpolationEnabled,
+                            double lossTimeoutMs, double returnToNeutralMs);
+
+    // Update app preferences (tray, start-with-OS, hotkeys).
+    // setStartWithOS() is called automatically when startWithOS changes.
+    void applyAppPreferences(bool minimizeToTray, bool startWithOS, bool hotkeysEnabled);
 
     // Persist the in-memory config to configPath_.
     // Returns false if the write fails.
     [[nodiscard]] bool persistConfig() const;
     [[nodiscard]] const AppConfig& config() const noexcept { return config_; }
-
     // Returns true when both an input and output device have been selected.
     [[nodiscard]] bool devicesConfigured() const noexcept;
 
@@ -172,6 +176,9 @@ private:
 
     // Install a minimal in-memory safe profile so the app can partially run.
     void installSafeProfile();
+
+    // Write / remove the HKCU Run entry for start-with-OS.
+    void setStartWithOS(bool enabled);
 };
 
 } // namespace sht

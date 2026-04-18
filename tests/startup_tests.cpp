@@ -257,6 +257,25 @@ static void test_config_safe_defaults_use_minus_one_devices() {
     EXPECT_TRUE(defaults.engine.exclusiveOutput);
 }
 
+static void test_return_to_center_defaults() {
+    // Smooth return-to-centre timings must have sensible defaults.
+    const AppConfig defaults = makeDefaultConfig();
+    EXPECT_TRUE(defaults.engine.lossTimeoutMs    == 500.0);
+    EXPECT_TRUE(defaults.engine.returnToNeutralMs == 1500.0);
+}
+
+static void test_app_preferences_defaults() {
+    // App preferences: minimize-to-tray on, start-with-OS off, hotkeys enabled.
+    const AppConfig defaults = makeDefaultConfig();
+    EXPECT_TRUE(defaults.app.minimizeToTray == true);
+    EXPECT_TRUE(defaults.app.startWithOS    == false);
+    EXPECT_TRUE(defaults.app.hotkeys.hotkeysEnabled == true);
+    // Default VK codes: F9=0x78, F10=0x79, F11=0x7A
+    EXPECT_TRUE(defaults.app.hotkeys.vkToggleProcessing == 0x78);
+    EXPECT_TRUE(defaults.app.hotkeys.vkToggleTracking   == 0x79);
+    EXPECT_TRUE(defaults.app.hotkeys.vkZeroTracker      == 0x7A);
+}
+
 int main() {
     test_state_machine_transitions();
     test_splash_caches_validation_report();
@@ -277,6 +296,8 @@ int main() {
     test_minus_one_device_index_is_always_valid();
     test_tracker_failure_does_not_block_validation();
     test_config_safe_defaults_use_minus_one_devices();
+    test_return_to_center_defaults();
+    test_app_preferences_defaults();
 
     std::fprintf(stdout,
                  "[startup_tests] passed=%d failed=%d\n",

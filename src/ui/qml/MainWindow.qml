@@ -1,6 +1,7 @@
 import QtQuick 2.15
 import QtQuick.Controls 2.15
 import QtQuick.Layouts 1.15
+import Qt.labs.platform 1.1 as Platform
 import "components"
 
 // Main application window — frameless, dark, always visible.
@@ -14,8 +15,15 @@ ApplicationWindow {
     color:          "transparent"
     title:          "Sound Header Tracker"
 
-    // Properly quit the process when the window is closed.
-    onClosing: Qt.quit()
+    // Hide to tray instead of quitting when minimizeToTray is enabled.
+    onClosing: function(close) {
+        if (bridge.minimizeToTray) {
+            close.accepted = false
+            root.hide()
+        } else {
+            Qt.quit()
+        }
+    }
 
     // In production: appBridge is a C++ context property injected by QtQmlAppShell.
     // In design mode: DesignMain.qml sets this property to a MockAppBridge instance.
@@ -386,6 +394,42 @@ ApplicationWindow {
 
             onSegmentSelected: function(idx) {
                 bridge.setMode(idx === 0 ? "music" : "game")
+            }
+        }
+    }
+
+    // ── System tray icon ──────────────────────────────────────────────────────
+    Platform.SystemTrayIcon {
+        id: trayIcon
+        visible: bridge.minimizeToTray
+        icon.source: "qrc:/SHT/src/assets/active-icon.png"
+        tooltip: "Sound Header Tracker"
+
+        onActivated: function(reason) {
+            if (reason === Platform.SystemTrayIcon.Trigger ||
+                reason === Platform.SystemTrayIcon.DoubleClick) {
+                root.visible ? root.hide() : root.show()
+            }
+        }
+
+        menu: Platform.Menu {
+            Platform.MenuItem {
+                text: root.visible ? "Ocultar" : "Mostrar"
+                onTriggered: root.visible ? root.hide() : root.show()
+            }
+            Platform.MenuSeparator {}
+            Platform.MenuItem {
+                text: bridge.processingEnabled ? "⏹ Parar Processamento" : "▶ Iniciar Processamento"
+                onTriggered: bridge.toggleProcessing()
+            }
+            Platform.MenuItem {
+                text: "⊕  Centralizar Áudio"
+                onTriggered: bridge.zeroTracker()
+            }
+            Platform.MenuSeparator {}
+            Platform.MenuItem {
+                text: "Sair"
+                onTriggered: Qt.quit()
             }
         }
     }

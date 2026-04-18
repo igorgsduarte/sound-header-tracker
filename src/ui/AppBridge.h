@@ -1,6 +1,7 @@
 #pragma once
 
 #include "app/Config.h"
+#include "app/GlobalHotkeys.h"
 #include "ui/AppController.h"
 #include "ui/AppStateMachine.h"
 
@@ -48,6 +49,20 @@ class AppBridge : public QObject {
 
     // Smoothing
     Q_PROPERTY(double smoothingFactor READ smoothingFactor NOTIFY smoothingFactorChanged)
+
+    // Return-to-centre timing
+    Q_PROPERTY(double trackerLossTimeoutMs    READ trackerLossTimeoutMs    NOTIFY trackerLossTimeoutMsChanged)
+    Q_PROPERTY(double trackerReturnToNeutralMs READ trackerReturnToNeutralMs NOTIFY trackerReturnToNeutralMsChanged)
+
+    // System tray / start-with-OS
+    Q_PROPERTY(bool minimizeToTray READ minimizeToTray NOTIFY minimizeToTrayChanged)
+    Q_PROPERTY(bool startWithOS    READ startWithOS    NOTIFY startWithOSChanged)
+
+    // Global hotkeys
+    Q_PROPERTY(bool hotkeysEnabled         READ hotkeysEnabled         NOTIFY hotkeysEnabledChanged)
+    Q_PROPERTY(int  hotkeyToggleProcessing READ hotkeyToggleProcessing CONSTANT)
+    Q_PROPERTY(int  hotkeyToggleTracking   READ hotkeyToggleTracking   CONSTANT)
+    Q_PROPERTY(int  hotkeyZeroTracker      READ hotkeyZeroTracker      CONSTANT)
 
     // Profile mode
     Q_PROPERTY(QString activeMode READ activeMode NOTIFY activeModeChanged)
@@ -117,6 +132,14 @@ public:
     [[nodiscard]] int         trackerPort()       const;
     [[nodiscard]] QString     hrtfPath()          const;
     [[nodiscard]] double      smoothingFactor()   const;
+    [[nodiscard]] double      trackerLossTimeoutMs()     const;
+    [[nodiscard]] double      trackerReturnToNeutralMs() const;
+    [[nodiscard]] bool        minimizeToTray()    const;
+    [[nodiscard]] bool        startWithOS()       const;
+    [[nodiscard]] bool        hotkeysEnabled()    const;
+    [[nodiscard]] int         hotkeyToggleProcessing() const;
+    [[nodiscard]] int         hotkeyToggleTracking()   const;
+    [[nodiscard]] int         hotkeyZeroTracker()      const;
     [[nodiscard]] QString     activeMode()        const;
     [[nodiscard]] bool        configValid()          const;
     [[nodiscard]] bool        canEnableProcessing()  const;
@@ -156,6 +179,11 @@ public:
     Q_INVOKABLE void setTrackerPort(int port);
     Q_INVOKABLE void setHrtfPath(QString path);
     Q_INVOKABLE void setSmoothingFactor(double v);
+    Q_INVOKABLE void setTrackerLossTimeoutMs(double ms);
+    Q_INVOKABLE void setTrackerReturnToNeutralMs(double ms);
+    Q_INVOKABLE void setMinimizeToTray(bool enabled);
+    Q_INVOKABLE void setStartWithOS(bool enabled);
+    Q_INVOKABLE void setHotkeysEnabled(bool enabled);
     Q_INVOKABLE void setMode(QString mode);
     Q_INVOKABLE void refreshDevices();
     Q_INVOKABLE void dismissError();
@@ -180,6 +208,11 @@ signals:
     void trackerPortChanged();
     void hrtfPathChanged();
     void smoothingFactorChanged();
+    void trackerLossTimeoutMsChanged();
+    void trackerReturnToNeutralMsChanged();
+    void minimizeToTrayChanged();
+    void startWithOSChanged();
+    void hotkeysEnabledChanged();
     void activeModeChanged();
     void configValidChanged();
     void driverInstalledChanged();
@@ -219,6 +252,11 @@ private:
     int     pendingTrackerPort_;
     QString pendingHrtfPath_;
     double  pendingSmoothingFactor_;
+    double  pendingTrackerLossTimeoutMs_;
+    double  pendingTrackerReturnToNeutralMs_;
+    bool    pendingMinimizeToTray_;
+    bool    pendingStartWithOS_;
+    bool    pendingHotkeysEnabled_;
     QString pendingMode_;
 
     bool    trackingEnabled_{true};
@@ -239,6 +277,8 @@ private:
     bool     trackerReceivingData_{false};
 
     QTimer radarTimer_;
+
+    GlobalHotkeys hotkeys_;
 };
 
 } // namespace sht

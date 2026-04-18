@@ -164,6 +164,8 @@ set(SHT_SOURCES
     src/audio/BRTContext.cpp
     # Utility
     src/util/Logger.cpp
+    # Phase 5 — Global Hotkeys
+    src/app/GlobalHotkeys.cpp
 )
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -228,7 +230,7 @@ endif()
 
 # Platform sockets
 if(WIN32)
-    target_link_libraries(sht_lib PUBLIC ws2_32 setupapi mmdevapi ole32 uuid avrt)
+    target_link_libraries(sht_lib PUBLIC ws2_32 setupapi mmdevapi ole32 uuid avrt user32 advapi32)
 endif()
 
 # Compiler warnings and optimizations
@@ -353,6 +355,13 @@ target_link_libraries(pipeline_tests
         sht_lib
 )
 add_test(NAME pipeline_tests COMMAND pipeline_tests)
+
+add_executable(hotkey_tests tests/hotkey_tests.cpp)
+target_link_libraries(hotkey_tests
+    PRIVATE
+        sht_lib
+)
+add_test(NAME hotkey_tests COMMAND hotkey_tests)
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Install rules

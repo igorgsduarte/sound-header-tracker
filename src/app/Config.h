@@ -41,6 +41,10 @@ struct EngineConfig {
     bool        hrtfInterpolationEnabled = true;
     // Head-tracking smoothing factor (0.0 = no smoothing, 1.0 = maximum).
     float       smoothingFactor = 0.5f;
+    // Milliseconds without a tracker packet before return-to-centre begins.
+    double      lossTimeoutMs = 500.0;
+    // Duration (ms) of the smooth slerp back to centre (0°, 0°, 0°) after tracker loss.
+    double      returnToNeutralMs = 1500.0;
     // Audio driver backend: "wasapi" (default) or "asio".
     // When "asio", SHT uses FlexASIO for loopback capture and headphone render.
     std::string audioBackend = "wasapi";
@@ -48,9 +52,23 @@ struct EngineConfig {
     std::string asioDriverName;
 };
 
+// Global hotkeys configuration (Ctrl+Fx shortcuts).
+// VK codes stored as int so windows.h is not required here.
+// VK_F9 = 0x78, VK_F10 = 0x79, VK_F11 = 0x7A.
+struct HotkeysConfig {
+    bool hotkeysEnabled     = true;
+    int  vkToggleProcessing = 0x78; // Ctrl+F9
+    int  vkToggleTracking   = 0x79; // Ctrl+F10
+    int  vkZeroTracker      = 0x7A; // Ctrl+F11
+};
+
 struct AppPreferences {
     bool        debugLogging = false;
     std::string preferredGuiStack = "qt6-widgets";
+    // System-tray behaviour
+    bool        minimizeToTray = true;
+    bool        startWithOS    = false;
+    HotkeysConfig hotkeys;
 };
 
 struct ProfileConfig {

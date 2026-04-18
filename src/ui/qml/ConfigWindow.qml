@@ -473,6 +473,66 @@ Item {
                         ToolTip.text:    "Set current head orientation as centre (0°, 0°, 0°)"
                     }
 
+                    // Return-to-centre timing
+                    Text {
+                        text: "Tempo para Centralizar (ms)"
+                        color: "#8E8E93"
+                        font.pixelSize: 10
+                        font.weight: Font.Medium
+                        topPadding: 4
+                    }
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 8
+
+                        ColumnLayout {
+                            spacing: 2
+                            Text { text: "Timeout perda (ms)"; color: "#8E8E93"; font.pixelSize: 10 }
+                            SpinBox {
+                                id: lossTimeoutSpinBox
+                                from: 100; to: 5000; stepSize: 50
+                                value: bridge.trackerLossTimeoutMs
+                                editable: true
+                                onValueModified: bridge.setTrackerLossTimeoutMs(value)
+
+                                contentItem: TextInput {
+                                    text: lossTimeoutSpinBox.textFromValue(lossTimeoutSpinBox.value, lossTimeoutSpinBox.locale)
+                                    color: "#FFFFFF"; font.pixelSize: 12
+                                    horizontalAlignment: Qt.AlignHCenter
+                                    verticalAlignment: Qt.AlignVCenter
+                                    readOnly: !lossTimeoutSpinBox.editable
+                                    validator: lossTimeoutSpinBox.validator
+                                }
+                                background: Rectangle { color: "#2C2C2E"; radius: 6; border.color: "#3A3A3C"; border.width: 1 }
+                                up.indicator: null; down.indicator: null
+                            }
+                        }
+
+                        ColumnLayout {
+                            spacing: 2
+                            Text { text: "Duração retorno (ms)"; color: "#8E8E93"; font.pixelSize: 10 }
+                            SpinBox {
+                                id: returnToNeutralSpinBox
+                                from: 200; to: 10000; stepSize: 100
+                                value: bridge.trackerReturnToNeutralMs
+                                editable: true
+                                onValueModified: bridge.setTrackerReturnToNeutralMs(value)
+
+                                contentItem: TextInput {
+                                    text: returnToNeutralSpinBox.textFromValue(returnToNeutralSpinBox.value, returnToNeutralSpinBox.locale)
+                                    color: "#FFFFFF"; font.pixelSize: 12
+                                    horizontalAlignment: Qt.AlignHCenter
+                                    verticalAlignment: Qt.AlignVCenter
+                                    readOnly: !returnToNeutralSpinBox.editable
+                                    validator: returnToNeutralSpinBox.validator
+                                }
+                                background: Rectangle { color: "#2C2C2E"; radius: 6; border.color: "#3A3A3C"; border.width: 1 }
+                                up.indicator: null; down.indicator: null
+                            }
+                        }
+                    }
+
                     // Live tracking indicator grid
                     Rectangle {
                         Layout.fillWidth: true
@@ -650,9 +710,121 @@ Item {
 
                         onClicked: bridge.refreshDevices()
                     }
-                }
-            }
-        }
+
+                    // ── Sistema ───────────────────────────────────────────────
+                    Text {
+                        text: "Sistema"
+                        color: "#8E8E93"
+                        font.pixelSize: 12
+                        font.weight: Font.Medium
+                        topPadding: 4
+                    }
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 0
+                        Text {
+                            text: "Minimizar para bandeja"
+                            color: "#CCCCCC"; font.pixelSize: 12
+                            Layout.fillWidth: true
+                        }
+                        Switch {
+                            id: minimizeToTraySwitch
+                            checked: bridge.minimizeToTray
+                            onToggled: bridge.setMinimizeToTray(checked)
+                            indicator: Rectangle {
+                                implicitWidth: 40; implicitHeight: 22
+                                radius: 11; color: minimizeToTraySwitch.checked ? "#7B1FA2" : "#3A3A3C"
+                                Rectangle {
+                                    x: minimizeToTraySwitch.checked ? parent.width - width - 3 : 3
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: 16; height: 16; radius: 8; color: "white"
+                                    Behavior on x { NumberAnimation { duration: 100 } }
+                                }
+                            }
+                            background: Item {}
+                        }
+                    }
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 0
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 1
+                            Text { text: "Iniciar com o Windows"; color: "#CCCCCC"; font.pixelSize: 12 }
+                            Text { text: "Registra entrada em HKCU\\Run"; color: "#8E8E93"; font.pixelSize: 9 }
+                        }
+                        Switch {
+                            id: startWithOSSwitch
+                            checked: bridge.startWithOS
+                            onToggled: bridge.setStartWithOS(checked)
+                            indicator: Rectangle {
+                                implicitWidth: 40; implicitHeight: 22
+                                radius: 11; color: startWithOSSwitch.checked ? "#7B1FA2" : "#3A3A3C"
+                                Rectangle {
+                                    x: startWithOSSwitch.checked ? parent.width - width - 3 : 3
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: 16; height: 16; radius: 8; color: "white"
+                                    Behavior on x { NumberAnimation { duration: 100 } }
+                                }
+                            }
+                            background: Item {}
+                        }
+                    }
+
+                    // ── Hotkeys Globais ───────────────────────────────────────
+                    Text {
+                        text: "Hotkeys Globais"
+                        color: "#8E8E93"
+                        font.pixelSize: 12
+                        font.weight: Font.Medium
+                        topPadding: 4
+                    }
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 0
+                        Text { text: "Ativar atalhos globais"; color: "#CCCCCC"; font.pixelSize: 12; Layout.fillWidth: true }
+                        Switch {
+                            id: hotkeysEnabledSwitch
+                            checked: bridge.hotkeysEnabled
+                            onToggled: bridge.setHotkeysEnabled(checked)
+                            indicator: Rectangle {
+                                implicitWidth: 40; implicitHeight: 22
+                                radius: 11; color: hotkeysEnabledSwitch.checked ? "#7B1FA2" : "#3A3A3C"
+                                Rectangle {
+                                    x: hotkeysEnabledSwitch.checked ? parent.width - width - 3 : 3
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: 16; height: 16; radius: 8; color: "white"
+                                    Behavior on x { NumberAnimation { duration: 100 } }
+                                }
+                            }
+                            background: Item {}
+                        }
+                    }
+
+                    Rectangle {
+                        visible: bridge.hotkeysEnabled
+                        Layout.fillWidth: true
+                        color: "#1C1C1E"; radius: 8
+                        border.color: "#3A3A3C"; border.width: 1
+                        implicitHeight: hotkeysColumn.implicitHeight + 12
+
+                        Column {
+                            id: hotkeysColumn
+                            anchors { left: parent.left; right: parent.right; top: parent.top; margins: 10 }
+                            spacing: 4
+
+                            Text { text: "Ctrl+F9  →  Toggle Processing"; color: "#CCCCCC"; font.pixelSize: 11; font.family: "monospace" }
+                            Text { text: "Ctrl+F10 →  Toggle Tracking";   color: "#CCCCCC"; font.pixelSize: 11; font.family: "monospace" }
+                            Text { text: "Ctrl+F11 →  Centralizar Áudio"; color: "#CCCCCC"; font.pixelSize: 11; font.family: "monospace" }
+                        }
+                    }
+
+                } // ColumnLayout formLayout
+            } // Flickable
+        } // Rectangle body
 
         // ── Save button ─────────────────────────────────────────────────────
         Button {

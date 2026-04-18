@@ -20,6 +20,7 @@ ctest --test-dir out\build\x64-Debug -C Debug --output-on-failure
 # Single test binary
 .\out\build\x64-Debug\orientation_tests.exe
 .\out\build\x64-Debug\startup_tests.exe
+.\out\build\x64-Debug\hotkey_tests.exe
 ```
 
 **Linux / macOS:**
@@ -46,13 +47,13 @@ Two concurrent threads, coordinated lock-free:
 ```
 
 **Source layers:**
-- `src/app/` - Config (nlohmann/json), ProfileStore, RuntimeContract, bootstrap, mode validators
+- `src/app/` - Config (nlohmann/json), ProfileStore, RuntimeContract, bootstrap, mode validators, `GlobalHotkeys` (Win32 hotkey loop)
 - `src/audio/` - `AudioEngine` (RT callback), `BRTContext` (BRT Library wrapper: 8 SourceModels at fixed 7.1 positions, `CListenerDirectHRTFConvolutionModel`, dynamic orientation via `CQuaternion`, UPOLS convolution, near-field attenuation), `Ambisonics` + `BinauralRenderer` (legacy fallback, used when `SHT_HAS_BRT` is not defined)
 - `src/tracking/` - `OpenTrackUDP` (dedicated UDP thread, lock-free atomic store)
 - `src/dsp/` - `SpatialMath` (Eigen rotation matrices), `Convolution` (overlap-save)
 - `src/hrtf/` - `HRTFLoader` (CIPIC CSV; SOFA loaded via BRT's `CSOFAReader`; synthetic as final fallback)
 - `src/pipeline/` - `GameModePipeline` (7.1 binaural), `MusicModePipeline` (stereo binaural)
-- `src/ui/` - MVP presenters + three shell backends: `QtQmlAppShell` (production Qt6/QML), `ImGuiAppShell`, `Win32AppShell`. `AppBridge` connects presenters to any shell.
+- `src/ui/` - MVP presenters + three shell backends: `QtQmlAppShell` (production Qt6/QML), `ImGuiAppShell`, `Win32AppShell`. `AppBridge` connects presenters to any shell. `AppBridge` owns and starts `GlobalHotkeys`.
 - `src/util/` - `Orientation.h`, `LockFreeQueue.h` (SPSC ring buffer), `Timer.h`
 
 **App state machine** (`AppStateMachine`): `Splash -> Validating -> Dashboard` (or `GuidedSetup` / `SafeMode` on failure).
@@ -106,6 +107,23 @@ Custom macro-based (no GTest/Catch2). Each test file defines `EXPECT_TRUE`, `EXP
 
 New audio keys added in Fase 4: `itd_enabled` (bool, default `true`) and `hrtf_interpolation` (bool, default `true`). Both live under `engine.audio` in the versioned layout and as flat keys in the legacy layout.
 
+New keys added in Fase 5:
+- `engine.tracking.loss_timeout_ms` (double, default `500.0`) — ms without data before smooth return-to-centre begins.
+- `engine.tracking.return_to_neutral_ms` (double, default `1500.0`) — duration of the slerp back to neutral.
+- `app.minimize_to_tray` (bool, default `true`) — hide to system tray on window close.
+- `app.start_with_os` (bool, default `false`) — write/delete `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\SoundHeaderTracker`.
+- `app.hotkeys.enabled` (bool, default `true`) — activate Win32 `RegisterHotKey` loop.
+- `app.hotkeys.toggle_processing` / `toggle_tracking` / `zero_tracker` (int, VK codes) — default F9/F10/F11 (0x78/0x79/0x7A).
+
+### Global Hotkeys (`GlobalHotkeys`)
+`GlobalHotkeys` (`src/app/GlobalHotkeys.h/cpp`) runs a dedicated Win32 message-loop thread:
+- `start(HotkeysConfig)` — no-op when `hotkeysEnabled = false`; otherwise spawns a thread, calls `PeekMessage` once to force queue creation, then calls `RegisterHotKey` for each VK + `MOD_CONTROL | MOD_NOREPEAT`.
+- `stop()` — posts `WM_QUIT` to the thread (via `threadId_` stored as `std::atomic<uint32_t>`); loop exits within 50 ms via `MsgWaitForMultipleObjectsEx` timeout.
+- Callbacks (`onToggleProcessing`, `onToggleTracking`, `onZeroTracker`) are `std::function<void()>`; set before `start()`.
+- `AppBridge` sets callbacks using `QMetaObject::invokeMethod` with `Qt::QueuedConnection` to marshal to the Qt event loop.
+- IDs: `kIdToggleProcessing=1`, `kIdToggleTracking=2`, `kIdZeroTracker=3`.
+- Non-Windows: all methods are no-ops; `isRunning()` always returns false.
+
 ### UI / Presenter Pattern
 Presenters (`DashboardPresenter`, `SetupWizardPresenter`, etc.) are toolkit-agnostic and owned by `AppController`. They access the engine via `AppServices` and communicate back to the shell via `AppBridge`. QML files in `src/ui/qml/` are compiled into the binary by `qt_add_qml_module`.
 
@@ -130,5 +148,7 @@ All four are called from `AudioEngine::open()` after `initialize()` and (if SOFA
 - `AudioConfig::headCircumferenceCm` defaults to `57.0f` (→ 0.0907 m radius). Applied as `hrtf->SetHeadRadius()` in `AudioEngine::open()` after `loadSOFA()`. Exposed via `AppBridge::headCircumferenceCm` and the ConfigWindow SpinBox (50–65 cm). Requires pipeline restart.
 - `AudioConfig::itdEnabled` defaults to `true`. Maps to `EnableITDSimulation()` / `DisableITDSimulation()`. Exposed via `AppBridge::itdEnabled` and the ConfigWindow "ITD Simulation" switch. Requires pipeline restart.
 - `AudioConfig::hrtfInterpolationEnabled` defaults to `true` ("Alta Qualidade"). Maps to `EnableInterpolation()` / `DisableInterpolation()`. **Does NOT switch between UPOLS and IIR** — BRT v3.0.2 always uses UPOLS; this flag controls HRTF measurement interpolation only. Exposed via `AppBridge::hrtfInterpolationEnabled` and the ConfigWindow "Qualidade HRTF" SegmentedControl. Requires pipeline restart.
+- `AppController::setStartWithOS` uses `RegSetValueExW`/`RegDeleteValueW` (HKCU, no elevation). Applied immediately when the user toggles the switch in ConfigWindow (inside `saveConfig()` → `applyAppPreferences()`).
+- Hotkey VK remapping is JSON-only; the ConfigWindow displays current values but provides no interactive key-capture UI.
 - Air Absorption: `CListenerDirectHRTFConvolutionModel` in BRT v3.0.2 does **not** expose an air absorption API. Not implemented.
 - BRT v3.0.2 has internal bugs patched in our submodule: `GridsManager.hpp` wrong member names, `LibMySofaLoader.hpp` / `mysofa.h` `const char*` mismatches, `SofaReader.hpp` C++20 `u8string()` return type. Do not upgrade the submodule without re-validating these patches.

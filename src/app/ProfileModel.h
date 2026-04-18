@@ -33,6 +33,9 @@ struct AudioRoutingProfile {
     std::string  asioDriverName;
     // IIR smoothing factor for orientation (0.0 = raw; approaching 1.0 = maximum).
     float        smoothingFactor = 0.0f;
+    // Return-to-centre timing — mirrors EngineConfig values.
+    double       lossTimeoutMs      = 500.0;
+    double       returnToNeutralMs  = 1500.0;
 };
 
 struct TrackerProfile {

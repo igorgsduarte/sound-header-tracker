@@ -27,6 +27,8 @@ std::vector<AppProfile> ProfileStore::loadAll(const AppConfig& config) const {
         ap.audio.itdEnabled = config.engine.itdEnabled;
         ap.audio.hrtfInterpolationEnabled = config.engine.hrtfInterpolationEnabled;
         ap.audio.smoothingFactor = config.engine.smoothingFactor;
+        ap.audio.lossTimeoutMs      = config.engine.lossTimeoutMs;
+        ap.audio.returnToNeutralMs  = config.engine.returnToNeutralMs;
         // Map engine-level backend selection into the profile.
         ap.audio.backend       = (config.engine.audioBackend == "asio")
                                      ? AudioBackend::ASIO

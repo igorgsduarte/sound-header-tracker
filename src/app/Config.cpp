@@ -116,7 +116,11 @@ AppConfig loadLegacyLayout(const json& root, ValidationReport& report) {
     config.engine.smoothingFactor = root.value("smoothing_factor", config.engine.smoothingFactor);
     config.engine.audioBackend   = root.value("backend",      config.engine.audioBackend);
     config.engine.asioDriverName = root.value("asio_driver",  config.engine.asioDriverName);
-    config.app.debugLogging = root.value("debug_logging", config.app.debugLogging);
+    config.engine.lossTimeoutMs     = root.value("loss_timeout_ms",     config.engine.lossTimeoutMs);
+    config.engine.returnToNeutralMs = root.value("return_to_neutral_ms", config.engine.returnToNeutralMs);
+    config.app.debugLogging   = root.value("debug_logging",   config.app.debugLogging);
+    config.app.minimizeToTray = root.value("minimize_to_tray", config.app.minimizeToTray);
+    config.app.startWithOS    = root.value("start_with_os",    config.app.startWithOS);
 
     report.add({
         "config.legacy-layout",
@@ -186,8 +190,18 @@ AppConfig loadVersionedLayout(const json& root, ValidationReport& report) {
     config.engine.smoothingFactor = audioNode.value("smoothing_factor", config.engine.smoothingFactor);
     config.engine.audioBackend    = audioNode.value("backend",      config.engine.audioBackend);
     config.engine.asioDriverName  = audioNode.value("asio_driver",  config.engine.asioDriverName);
-    config.app.debugLogging = appNode.value("debug_logging", config.app.debugLogging);
+    config.engine.lossTimeoutMs     = trackingNode.value("loss_timeout_ms",     config.engine.lossTimeoutMs);
+    config.engine.returnToNeutralMs = trackingNode.value("return_to_neutral_ms", config.engine.returnToNeutralMs);
+    config.app.debugLogging      = appNode.value("debug_logging",   config.app.debugLogging);
     config.app.preferredGuiStack = windowsNode.value("preferred_gui_stack", config.app.preferredGuiStack);
+    config.app.minimizeToTray    = appNode.value("minimize_to_tray", config.app.minimizeToTray);
+    config.app.startWithOS       = appNode.value("start_with_os",    config.app.startWithOS);
+
+    const json hotkeysNode = objectOrEmpty(appNode.contains("hotkeys") ? appNode.at("hotkeys") : json::object());
+    config.app.hotkeys.hotkeysEnabled     = hotkeysNode.value("enabled",           config.app.hotkeys.hotkeysEnabled);
+    config.app.hotkeys.vkToggleProcessing = hotkeysNode.value("toggle_processing", config.app.hotkeys.vkToggleProcessing);
+    config.app.hotkeys.vkToggleTracking   = hotkeysNode.value("toggle_tracking",   config.app.hotkeys.vkToggleTracking);
+    config.app.hotkeys.vkZeroTracker      = hotkeysNode.value("zero_tracker",      config.app.hotkeys.vkZeroTracker);
 
     loadProfiles(profilesNode, config);
     return config;

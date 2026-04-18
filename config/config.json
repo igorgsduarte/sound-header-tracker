@@ -1,6 +1,14 @@
 {
   "app": {
     "debug_logging": false,
+    "hotkeys": {
+      "enabled": true,
+      "toggle_processing": 120,
+      "toggle_tracking": 121,
+      "zero_tracker": 122
+    },
+    "minimize_to_tray": true,
+    "start_with_os": false,
     "windows": {
       "preferred_gui_stack": "qt6-widgets"
     }
@@ -11,8 +19,12 @@
       "backend": "asio",
       "buffer_size": 64,
       "exclusive_output": true,
+      "head_circumference_cm": 57.0,
+      "hrtf_interpolation": true,
       "input_channels": 2,
       "input_device": -1,
+      "itd_enabled": true,
+      "near_field_enabled": true,
       "output_channels": 2,
       "output_device": 0,
       "sample_rate": 48000.0,
@@ -23,7 +35,9 @@
     },
     "tracking": {
       "host": "127.0.0.1",
-      "port": 4242
+      "loss_timeout_ms": 500,
+      "port": 4242,
+      "return_to_neutral_ms": 1500
     }
   },
   "profiles": {

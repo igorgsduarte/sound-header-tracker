@@ -1,6 +1,6 @@
 # PRD — Estado Atual do Projeto
 
-> **Última atualização:** 2026-05-10 (Fase 4 completa — UI Qt6/QML + ITD/Interpolation toggles)
+> **Última atualização:** Fase 5 completa — Global Hotkeys, System Tray, Smooth Return-to-Center configurável
 
 ## 1. Visão geral
 
@@ -115,11 +115,28 @@ Entregar uma engine de baixa latência que:
   - botão de tracking toggle;
   - botão de settings (abre `ConfigWindow`);
   - botão de setup guide (abre `SetupWizard`);
-- `ConfigWindow.qml`: painel deslizante de configurações com seleção de devices, sample rate, buffer size, tracker host/port, HRTF path com file browser, smoothing factor, WASAPI exclusive toggle, Near-Field Attenuation toggle, Head Circumference SpinBox, **ITD Simulation toggle**, **"Qualidade HRTF" SegmentedControl** (Alta Qualidade / Alta Performance);
+  - **ícone de bandeja do sistema** (`Platform.SystemTrayIcon`) com menu Show/Hide, Toggle Processing, Centralizar Áudio, Sair;
+  - **`onClosing`** redireciona para bandeja quando `minimizeToTray = true`;
+- `ConfigWindow.qml`: painel deslizante de configurações com seleção de devices, sample rate, buffer size, tracker host/port, HRTF path com file browser, smoothing factor, WASAPI exclusive toggle, Near-Field Attenuation toggle, Head Circumference SpinBox, ITD Simulation toggle, "Qualidade HRTF" SegmentedControl, **"Tempo para Centralizar"** (timeout perda + duração retorno), **"Sistema"** (minimizar para bandeja, iniciar com Windows), **"Hotkeys Globais"** (toggle enable + exibição dos atalhos Ctrl+F9/F10/F11);
 - `SetupWizard.qml`: wizard de 5 passos (Virtual Audio Device, OpenTrack, Simulator Routing, HRTF, Conclusão) com links externos e checklist;
 - componentes reutilizáveis: `IconButton`, `CustomComboBox`, `CustomTextField`, `CustomSlider`, `SegmentedControl`, `VisualizationCanvas`.
 
-**Presenters (camada toolkit-agnóstica):**
+**Hotkeys globais (Fase 5):**
+- `GlobalHotkeys`: classe C++ com loop de mensagens Win32 (`RegisterHotKey`/`UnregisterHotKey`) em thread dedicada; stubs vazios em não-Windows;
+- Ctrl+F9 → toggle processing, Ctrl+F10 → toggle tracking, Ctrl+F11 → centralizar áudio;
+- configurável via `HotkeysConfig` (VK codes como `int`, `hotkeysEnabled`); serializado em `app.hotkeys` no JSON;
+- `AppBridge` instancia e inicia `GlobalHotkeys` no construtor; reinicia no `saveConfig()`;
+- callbacks via `std::function` — marshaling para Qt thread via `QMetaObject::invokeMethod` com `Qt::QueuedConnection`.
+
+**System Tray (Fase 5):**
+- `Platform.SystemTrayIcon` (Qt.labs.platform) em `MainWindow.qml`;
+- `onClosing` redireciona para bandeja quando `bridge.minimizeToTray = true`;
+- `minimizeToTray` e `startWithOS` em `AppPreferences`; `startWithOS` persiste em `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` via `AppController::setStartWithOS()` (sem elevação).
+
+**Smooth Return-to-Center (configurável desde Fase 5):**
+- `lossTimeoutMs` (ms até iniciar o retorno, default 500) e `returnToNeutralMs` (duração do slerp, default 1500) em `EngineConfig`;
+- vive em `engine.tracking` no JSON; propagado para `AudioConfig` via pipelines;
+- exposto na UI via SpinBoxes em ConfigWindow.
 - `DashboardPresenter`, `SplashPresenter`, `SetupWizardPresenter`, `SettingsPresenter`, `DevicePickerPresenter`, `MusicModePresenter`, `TrackingConfigPresenter`, `SessionPreflightPresenter`.
 
 **Visualização espacial:**
@@ -140,7 +157,6 @@ Entregar uma engine de baixa latência que:
 - `DeviceManager::validateSelection()` declarado mas não chamado antes de abrir o stream;
 - telemetria de latência em tempo real na UI (estrutura existe, não exposta na janela principal);
 - auto-detecção do processo em foco para trocar modo/preset;
-- tray mode e start with OS;
 - modo demo sem tracker;
 - library de HRTF personalizadas com download na UI;
 - Air Absorption: `CListenerDirectHRTFConvolutionModel` do BRT v3.0.2 não expõe API para absorção de ar — não implementado.
@@ -236,9 +252,10 @@ Splash
 
 ### 7.3 Encerramento
 
-1. Usuário fecha a janela → `Qt.quit()`.
-2. Destrutor de `AppBridge` para e destrói `AppController`.
-3. `AppController` para a pipeline, fecha PortAudio, encerra tracker UDP.
+1. Se `minimizeToTray = true`, fechar a janela principal esconde-a para a bandeja; o processo continua rodando.
+2. Para sair de vez: menu de contexto do ícone de bandeja → "Sair" → `Qt.quit()`.
+3. Destrutor de `AppBridge` para `GlobalHotkeys`, para e destrói `AppController`.
+4. `AppController` para a pipeline, fecha PortAudio, encerra tracker UDP.
 
 ---
 
@@ -335,18 +352,31 @@ Arquivo: `config/config.json`, schema version `2`.
       "output_device": -1,
       "input_channels": 1,
       "output_channels": 2,
-      "exclusive_output": false,
+      "exclusive_output": true,
       "near_field_enabled": true,
       "head_circumference_cm": 57.0,
       "itd_enabled": true,
       "hrtf_interpolation": true,
-      "smoothing_factor": 0.5
+      "smoothing_factor": 0.72
     },
-    "tracking": { "host": "127.0.0.1", "port": 4242 },
+    "tracking": {
+      "host": "127.0.0.1",
+      "port": 4242,
+      "loss_timeout_ms": 500,
+      "return_to_neutral_ms": 1500
+    },
     "hrtf": { "path": "" }
   },
   "app": {
     "debug_logging": false,
+    "minimize_to_tray": true,
+    "start_with_os": false,
+    "hotkeys": {
+      "enabled": true,
+      "toggle_processing": 120,
+      "toggle_tracking": 121,
+      "zero_tracker": 122
+    },
     "windows": { "preferred_gui_stack": "qt6-widgets" }
   },
   "profiles": {
@@ -367,16 +397,24 @@ Arquivo: `config/config.json`, schema version `2`.
 | `engine.audio.output_device` | `-1` | índice PortAudio; `-1` usa default |
 | `engine.audio.input_channels` | `1` | canais de entrada; Games usa 8, Music usa 2 |
 | `engine.audio.output_channels` | `2` | presente no JSON, **ignorado** no runtime |
-| `engine.audio.exclusive_output` | `false` | WASAPI exclusive mode no Windows |
+| `engine.audio.exclusive_output` | `true` | WASAPI exclusive mode no Windows |
 | `engine.audio.near_field_enabled` | `true` | atenuação near-field BRT (~0.70 m); requer restart |
 | `engine.audio.head_circumference_cm` | `57.0` | circunferência da cabeça (cm) para ITD Woodworth; requer restart |
 | `engine.audio.itd_enabled` | `true` | habilita ITD simulation (`EnableITDSimulation()`); requer restart |
 | `engine.audio.hrtf_interpolation` | `true` | habilita HRTF interpolation (`EnableInterpolation()`); `false` = Alta Performance; requer restart |
-| `engine.audio.smoothing_factor` | `0.5` | suavização IIR da orientação (0–1) |
+| `engine.audio.smoothing_factor` | `0.72` | suavização IIR da orientação (0–1) |
 | `engine.tracking.host` | `127.0.0.1` | logado; **não** restringe o bind do socket |
 | `engine.tracking.port` | `4242` | porta UDP do listener |
+| `engine.tracking.loss_timeout_ms` | `500` | ms sem dados antes de iniciar retorno ao centro |
+| `engine.tracking.return_to_neutral_ms` | `1500` | duração do slerp de retorno ao centro |
 | `engine.hrtf.path` | `""` | caminho para arquivo SOFA/CIPIC; vazio = sintético |
 | `app.debug_logging` | `false` | logs de diagnóstico |
+| `app.minimize_to_tray` | `true` | oculta para bandeja ao fechar janela |
+| `app.start_with_os` | `false` | registra em `HKCU\Run` para auto-iniciar |
+| `app.hotkeys.enabled` | `true` | ativa hotkeys globais Win32 |
+| `app.hotkeys.toggle_processing` | `120` (F9) | VK code para toggle processing |
+| `app.hotkeys.toggle_tracking` | `121` (F10) | VK code para toggle tracking |
+| `app.hotkeys.zero_tracker` | `122` (F11) | VK code para centralizar áudio |
 | `app.windows.preferred_gui_stack` | `qt6-widgets` | seleciona o shell de UI |
 | `profiles.active_profile_id` | `default-music` | ID do perfil carregado na abertura |
 | `profiles.items[].mode` | `music`/`games` | modo de operação do perfil |
@@ -437,6 +475,14 @@ O sistema deve atualizar um radar 2D com orientação da cabeça e fontes sonora
 ### RF-13 — Driver de áudio virtual
 
 O sistema deve integrar o instalador do `SHTVirtualAudio.sys` no pacote Windows, expondo dois endpoints (`SHT Virtual Input` 8ch e `SHT Binaural Out` 2ch).
+
+### RF-14 — Hotkeys globais
+
+O sistema deve registrar hotkeys globais no Windows (`RegisterHotKey`) para permitir controle sem focar a janela: Ctrl+F9 (toggle processing), Ctrl+F10 (toggle tracking), Ctrl+F11 (centralizar áudio). As teclas devem ser configuráveis via JSON e ativáveis/desativáveis na ConfigWindow.
+
+### RF-15 — System Tray e inicialização com OS
+
+O sistema deve suportar minimização para a bandeja do sistema (hide da janela, ícone com menu de contexto) e inicialização automática com o Windows via `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, ambos configuráveis pelo usuário.
 
 ### RNF-14— Baixa latência
 

@@ -24,6 +24,11 @@ AppBridge::AppBridge(AppConfig config, std::string configPath, QObject* parent)
     , pendingTrackerPort_(controller_->config().engine.trackerPort)
     , pendingHrtfPath_(QString::fromStdString(controller_->config().engine.hrtfPath))
     , pendingSmoothingFactor_(static_cast<double>(controller_->config().engine.smoothingFactor))
+    , pendingTrackerLossTimeoutMs_(controller_->config().engine.lossTimeoutMs)
+    , pendingTrackerReturnToNeutralMs_(controller_->config().engine.returnToNeutralMs)
+    , pendingMinimizeToTray_(controller_->config().app.minimizeToTray)
+    , pendingStartWithOS_(controller_->config().app.startWithOS)
+    , pendingHotkeysEnabled_(controller_->config().app.hotkeys.hotkeysEnabled)
     , pendingMode_(QString::fromStdString(
           controller_->config().activeProfileId.find("games") != std::string::npos ? "game" : "music"))
 {
@@ -58,6 +63,19 @@ AppBridge::AppBridge(AppConfig config, std::string configPath, QObject* parent)
     emit appStateChanged();
 
     startRadarTimer();
+
+    // Wire global hotkey callbacks.  Callbacks marshal to the Qt event loop
+    // via QueuedConnection so they are safe from the Win32 message thread.
+    hotkeys_.setOnToggleProcessing([this] {
+        QMetaObject::invokeMethod(this, "toggleProcessing", Qt::QueuedConnection);
+    });
+    hotkeys_.setOnToggleTracking([this] {
+        QMetaObject::invokeMethod(this, "toggleTracking", Qt::QueuedConnection);
+    });
+    hotkeys_.setOnZeroTracker([this] {
+        QMetaObject::invokeMethod(this, "zeroTracker", Qt::QueuedConnection);
+    });
+    hotkeys_.start(controller_->config().app.hotkeys);
 }
 
 AppBridge::~AppBridge() = default;
@@ -126,6 +144,38 @@ QString AppBridge::hrtfPath() const {
 
 double AppBridge::smoothingFactor() const {
     return static_cast<double>(controller_->config().engine.smoothingFactor);
+}
+
+double AppBridge::trackerLossTimeoutMs() const {
+    return controller_->config().engine.lossTimeoutMs;
+}
+
+double AppBridge::trackerReturnToNeutralMs() const {
+    return controller_->config().engine.returnToNeutralMs;
+}
+
+bool AppBridge::minimizeToTray() const {
+    return controller_->config().app.minimizeToTray;
+}
+
+bool AppBridge::startWithOS() const {
+    return controller_->config().app.startWithOS;
+}
+
+bool AppBridge::hotkeysEnabled() const {
+    return controller_->config().app.hotkeys.hotkeysEnabled;
+}
+
+int AppBridge::hotkeyToggleProcessing() const {
+    return controller_->config().app.hotkeys.vkToggleProcessing;
+}
+
+int AppBridge::hotkeyToggleTracking() const {
+    return controller_->config().app.hotkeys.vkToggleTracking;
+}
+
+int AppBridge::hotkeyZeroTracker() const {
+    return controller_->config().app.hotkeys.vkZeroTracker;
 }
 
 QString AppBridge::activeMode() const {
@@ -252,8 +302,17 @@ void AppBridge::saveConfig() {
         pendingNearFieldEnabled_,
         static_cast<float>(pendingHeadCircumferenceCm_),
         pendingItdEnabled_,
-        pendingHrtfInterpolationEnabled_
+        pendingHrtfInterpolationEnabled_,
+        pendingTrackerLossTimeoutMs_,
+        pendingTrackerReturnToNeutralMs_
     );
+
+    // Apply app preferences (tray, start-with-OS, hotkeys).
+    controller_->applyAppPreferences(pendingMinimizeToTray_, pendingStartWithOS_, pendingHotkeysEnabled_);
+
+    // Restart hotkeys if any hotkey setting changed.
+    hotkeys_.stop();
+    hotkeys_.start(controller_->config().app.hotkeys);
 
     controller_->persistConfig();
 
@@ -270,6 +329,11 @@ void AppBridge::saveConfig() {
     emit trackerPortChanged();
     emit hrtfPathChanged();
     emit smoothingFactorChanged();
+    emit trackerLossTimeoutMsChanged();
+    emit trackerReturnToNeutralMsChanged();
+    emit minimizeToTrayChanged();
+    emit startWithOSChanged();
+    emit hotkeysEnabledChanged();
     emit configValidChanged();
     emit canEnableProcessingChanged();
     emit pipelineRunningChanged();
@@ -327,6 +391,26 @@ void AppBridge::setSmoothingFactor(double v) {
     pendingSmoothingFactor_ = v;
     controller_->updateSmoothingFactor(static_cast<float>(v));
     // Do not emit here — emitted in saveConfig() consistent with other setters.
+}
+
+void AppBridge::setTrackerLossTimeoutMs(double ms) {
+    pendingTrackerLossTimeoutMs_ = ms;
+}
+
+void AppBridge::setTrackerReturnToNeutralMs(double ms) {
+    pendingTrackerReturnToNeutralMs_ = ms;
+}
+
+void AppBridge::setMinimizeToTray(bool enabled) {
+    pendingMinimizeToTray_ = enabled;
+}
+
+void AppBridge::setStartWithOS(bool enabled) {
+    pendingStartWithOS_ = enabled;
+}
+
+void AppBridge::setHotkeysEnabled(bool enabled) {
+    pendingHotkeysEnabled_ = enabled;
 }
 
 void AppBridge::setMode(QString mode) {

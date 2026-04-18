@@ -407,15 +407,54 @@ void AppController::applyConfigDelta(int               inputDevice,
 void AppController::applyAudioSettings(double sampleRate, int bufferSize,
                                        float smoothingFactor, bool exclusiveOutput,
                                        bool nearFieldEnabled, float headCircumferenceCm,
-                                       bool itdEnabled, bool hrtfInterpolationEnabled) {
-    config_.engine.sampleRate          = sampleRate;
-    config_.engine.bufferSize          = bufferSize;
-    config_.engine.smoothingFactor     = smoothingFactor;
-    config_.engine.exclusiveOutput     = exclusiveOutput;
-    config_.engine.nearFieldEnabled    = nearFieldEnabled;
-    config_.engine.headCircumferenceCm = headCircumferenceCm;
-    config_.engine.itdEnabled          = itdEnabled;
+                                       bool itdEnabled, bool hrtfInterpolationEnabled,
+                                       double lossTimeoutMs, double returnToNeutralMs) {
+    config_.engine.sampleRate               = sampleRate;
+    config_.engine.bufferSize               = bufferSize;
+    config_.engine.smoothingFactor          = smoothingFactor;
+    config_.engine.exclusiveOutput          = exclusiveOutput;
+    config_.engine.nearFieldEnabled         = nearFieldEnabled;
+    config_.engine.headCircumferenceCm      = headCircumferenceCm;
+    config_.engine.itdEnabled               = itdEnabled;
     config_.engine.hrtfInterpolationEnabled = hrtfInterpolationEnabled;
+    config_.engine.lossTimeoutMs            = lossTimeoutMs;
+    config_.engine.returnToNeutralMs        = returnToNeutralMs;
+}
+
+void AppController::applyAppPreferences(bool minimizeToTray, bool startWithOS, bool hotkeysEnabled) {
+    const bool startWithOSChanged = (config_.app.startWithOS != startWithOS);
+    config_.app.minimizeToTray         = minimizeToTray;
+    config_.app.startWithOS            = startWithOS;
+    config_.app.hotkeys.hotkeysEnabled = hotkeysEnabled;
+    if (startWithOSChanged) setStartWithOS(startWithOS);
+}
+
+void AppController::setStartWithOS(bool enabled) {
+#ifdef _WIN32
+    constexpr wchar_t kRunKey[]    = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
+    constexpr wchar_t kValueName[] = L"SoundHeaderTracker";
+
+    if (enabled) {
+        wchar_t exePath[MAX_PATH] = {};
+        const DWORD len = GetModuleFileNameW(nullptr, exePath, MAX_PATH);
+        if (len == 0 || len >= MAX_PATH) return;
+        HKEY hKey{};
+        if (RegOpenKeyExW(HKEY_CURRENT_USER, kRunKey, 0, KEY_SET_VALUE, &hKey) != ERROR_SUCCESS)
+            return;
+        RegSetValueExW(hKey, kValueName, 0, REG_SZ,
+                       reinterpret_cast<const BYTE*>(exePath),
+                       static_cast<DWORD>((len + 1) * sizeof(wchar_t)));
+        RegCloseKey(hKey);
+    } else {
+        HKEY hKey{};
+        if (RegOpenKeyExW(HKEY_CURRENT_USER, kRunKey, 0, KEY_SET_VALUE, &hKey) != ERROR_SUCCESS)
+            return;
+        RegDeleteValueW(hKey, kValueName);
+        RegCloseKey(hKey);
+    }
+#else
+    static_cast<void>(enabled);
+#endif
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -524,11 +563,19 @@ bool AppController::persistConfig() const {
 
     root["engine"]["tracking"]["host"]                = config_.engine.trackerHost;
     root["engine"]["tracking"]["port"]                = config_.engine.trackerPort;
+    root["engine"]["tracking"]["loss_timeout_ms"]     = config_.engine.lossTimeoutMs;
+    root["engine"]["tracking"]["return_to_neutral_ms"] = config_.engine.returnToNeutralMs;
 
     root["engine"]["hrtf"]["path"] = config_.engine.hrtfPath;
 
     root["app"]["debug_logging"] = config_.app.debugLogging;
     root["app"]["windows"]["preferred_gui_stack"] = config_.app.preferredGuiStack;
+    root["app"]["minimize_to_tray"] = config_.app.minimizeToTray;
+    root["app"]["start_with_os"]    = config_.app.startWithOS;
+    root["app"]["hotkeys"]["enabled"]           = config_.app.hotkeys.hotkeysEnabled;
+    root["app"]["hotkeys"]["toggle_processing"] = config_.app.hotkeys.vkToggleProcessing;
+    root["app"]["hotkeys"]["toggle_tracking"]   = config_.app.hotkeys.vkToggleTracking;
+    root["app"]["hotkeys"]["zero_tracker"]      = config_.app.hotkeys.vkZeroTracker;
 
     root["profiles"]["active_profile_id"] = config_.activeProfileId;
     json items = json::array();

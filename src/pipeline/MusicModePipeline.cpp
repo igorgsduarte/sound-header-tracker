@@ -65,6 +65,8 @@ bool MusicModePipeline::prepare(const AppProfile& profile, DeviceManager& devMgr
     audioCfg.backend        = profile.audio.backend;
     audioCfg.asioDriverName = profile.audio.asioDriverName;
     audioCfg.smoothingFactor = profile.audio.smoothingFactor;
+    audioCfg.lossTimeoutMs      = profile.audio.lossTimeoutMs;
+    audioCfg.returnToNeutralMs  = profile.audio.returnToNeutralMs;
     audioCfg.engineMode     = AudioEngineMode::StereoBinaural;
 
     AudioStreamRequest request;
