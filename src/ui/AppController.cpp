@@ -31,6 +31,7 @@ AppController::AppController(AppStateMachine& stateMachine,
 
 AppController::~AppController() {
     stopPipeline();
+    globalTracker_.stop();
     wasapi_.terminate();
 }
 
@@ -86,6 +87,20 @@ bool AppController::initialise() {
 
     deviceMgr_.selectInput(config_.engine.inputDevice);
     deviceMgr_.selectOutput(config_.engine.outputDevice);
+
+    // Start the global tracker immediately so the radar works even before
+    // the audio pipeline is started.
+    if (!globalTracker_.isRunning()) {
+        if (!globalTracker_.start(config_.engine.trackerHost,
+                                  static_cast<uint16_t>(config_.engine.trackerPort))) {
+            std::fprintf(stderr, "[AppController] Global tracker failed to bind on %s:%d"
+                                 " — radar will be unavailable until corrected\n",
+                         config_.engine.trackerHost.c_str(), config_.engine.trackerPort);
+        } else {
+            std::fprintf(stdout, "[AppController] Global tracker started on %s:%d\n",
+                         config_.engine.trackerHost.c_str(), config_.engine.trackerPort);
+        }
+    }
 
     static_cast<void>(persistConfig());
     return true;
@@ -205,10 +220,14 @@ void AppController::disableProcessing() {
 }
 
 std::unique_ptr<IPipeline> AppController::buildPipeline(const AppProfile& profile) {
+    std::unique_ptr<IPipeline> p;
     if (profile.mode == OperatingMode::Games) {
-        return std::make_unique<GameModePipeline>();
+        p = std::make_unique<GameModePipeline>();
+    } else {
+        p = std::make_unique<MusicModePipeline>();
     }
-    return std::make_unique<MusicModePipeline>();
+    p->setExternalTracker(&globalTracker_);
+    return p;
 }
 
 void AppController::installSafeProfile() {
@@ -226,6 +245,12 @@ void AppController::installSafeProfile() {
 }
 
 void AppController::startTrackerOnPipeline() {
+    if (!globalTracker_.isRunning() && activeProfile_) {
+        if (!globalTracker_.start(activeProfile_->tracker.host,
+                                  static_cast<uint16_t>(activeProfile_->tracker.port))) {
+            std::fprintf(stderr, "[AppController] startTrackerOnPipeline: bind failed\n");
+        }
+    }
     if (pipeline_ && activeProfile_) {
         pipeline_->startTracker(activeProfile_->tracker.host,
                                 activeProfile_->tracker.port);
@@ -233,13 +258,14 @@ void AppController::startTrackerOnPipeline() {
 }
 
 void AppController::stopTrackerOnPipeline() {
+    globalTracker_.stop();
     if (pipeline_) {
         pipeline_->stopTracker();
     }
 }
 
 void AppController::zeroTrackerOnPipeline() noexcept {
-    if (pipeline_) pipeline_->zeroTracker();
+    globalTracker_.zero();
 }
 
 void AppController::updateSmoothingFactor(float v) noexcept {
@@ -297,7 +323,11 @@ bool AppController::applyPreset(const std::string& presetId) {
 
 PipelineStatus AppController::pipelineStatus() const {
     if (pipeline_) return pipeline_->status();
-    return {};
+    // No pipeline — expose global tracker status so the radar still works.
+    PipelineStatus s;
+    s.trackerActive        = globalTracker_.isRunning();
+    s.lastPacketGeneration = globalTracker_.lastPacketGeneration();
+    return s;
 }
 
 std::vector<AudioDeviceInfo> AppController::listDevices() const {
@@ -321,11 +351,19 @@ SpatialRadarViewModel AppController::spatialRadarSnapshot() const {
         return pipeline_->spatialSnapshot();
     }
 
-    // No active pipeline — return placeholder with radar enabled but no data.
+    // No active pipeline — build snapshot from the global tracker so the
+    // radar remains functional even when audio is stopped or failed.
     SpatialRadarViewModel snap;
-    snap.enabled         = true;
-    snap.hasValidTracker = false;
-    snap.headOrientation = Orientation{};
+    snap.enabled = true;
+    if (globalTracker_.isRunning()) {
+        snap.headOrientation = globalTracker_.getOrientation();
+        snap.headPosition    = globalTracker_.getPosition();
+        snap.hasValidTracker = true;
+    } else {
+        snap.headOrientation = Orientation{};
+        snap.headPosition    = HeadPosition{};
+        snap.hasValidTracker = false;
+    }
     return snap;
 }
 
@@ -368,6 +406,10 @@ void AppController::applyConfigDelta(int               inputDevice,
                                      int               trackerPort,
                                      const std::string& hrtfPath,
                                      bool              trackingEnabled) {
+    // Detect tracker endpoint changes before overwriting config.
+    const bool trackerHostChanged = (trackerHost != config_.engine.trackerHost);
+    const bool trackerPortChanged = (trackerPort != config_.engine.trackerPort);
+
     config_.engine.inputDevice    = inputDevice;
     config_.engine.outputDevice   = outputDevice;
     config_.engine.trackerHost    = trackerHost;
@@ -376,6 +418,15 @@ void AppController::applyConfigDelta(int               inputDevice,
 
     deviceMgr_.selectInput(inputDevice);
     deviceMgr_.selectOutput(outputDevice);
+
+    // Restart the global tracker if host/port changed.
+    if (trackerHostChanged || trackerPortChanged || !globalTracker_.isRunning()) {
+        globalTracker_.stop();
+        if (!globalTracker_.start(trackerHost, static_cast<uint16_t>(trackerPort))) {
+            std::fprintf(stderr, "[AppController] applyConfigDelta: tracker rebind failed on %s:%d\n",
+                         trackerHost.c_str(), trackerPort);
+        }
+    }
 
     // When ASIO/FlexASIO is active, re-write FlexASIO.toml to point at the
     // newly selected output device — no user action required.

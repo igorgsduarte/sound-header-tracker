@@ -12,6 +12,7 @@
 #include "audio/DeviceManager.h"
 #include "audio/WASAPIContext.h"
 #include "pipeline/IPipeline.h"
+#include "tracking/OpenTrackUDP.h"
 #include "ui/AppStateMachine.h"
 
 #include <memory>
@@ -167,6 +168,10 @@ private:
     std::vector<AppProfile> profiles_;
     std::optional<AppProfile> activeProfile_;
     std::unique_ptr<IPipeline> pipeline_;
+
+    // Global tracker: always running, independent of the audio pipeline.
+    // Pipelines borrow this pointer via setExternalTracker().
+    OpenTrackUDP globalTracker_;
 
     // Spatial radar visualization state.
     bool spatialRadarEnabled_ = true;

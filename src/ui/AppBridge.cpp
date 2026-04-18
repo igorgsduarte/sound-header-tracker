@@ -416,14 +416,29 @@ void AppBridge::setHotkeysEnabled(bool enabled) {
 void AppBridge::setMode(QString mode) {
     pendingMode_ = std::move(mode);
 
-    // Switch to matching profile if one exists
+    // Switch to matching profile if one exists, then restart the pipeline.
     const auto profiles = controller_->listProfiles();
+    bool switched = false;
     for (const auto& p : profiles) {
         if (QString::fromStdString(toString(p.mode)) == pendingMode_) {
-            controller_->switchToProfile(p.id);
+            switched = controller_->switchToProfile(p.id);
             break;
         }
     }
+
+    if (switched) {
+        if (!controller_->startPipeline()) {
+            setLastError(QString::fromStdString(controller_->lastError()));
+            appState_ = QStringLiteral("error");
+            emit appStateChanged();
+        } else {
+            setLastError(QString{});
+        }
+        emit pipelineRunningChanged();
+        emit canEnableProcessingChanged();
+        emit processingEnabledChanged();
+    }
+
     emit activeModeChanged();
 }
 

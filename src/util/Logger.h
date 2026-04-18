@@ -24,8 +24,9 @@ enum class LogLevel { Debug, Info, Warning, Error };
 // ─────────────────────────────────────────────────────────────────────────────
 // Logger
 //
-// Thread-safe structured logger that writes to stderr and retains the last
-// kRingCapacity entries in a ring buffer for UI diagnostics panels.
+// Thread-safe structured logger that writes to stderr, retains the last
+// kRingCapacity entries in a ring buffer for UI diagnostics panels, and
+// optionally appends Warning/Error entries to a file.
 // Use the module macros (SHT_LOG_*) rather than calling Logger directly.
 // ─────────────────────────────────────────────────────────────────────────────
 class Logger {
@@ -41,6 +42,11 @@ public:
     // Singleton accessor.
     [[nodiscard]] static Logger& instance() noexcept;
 
+    // Open (or create) a log file for Warning/Error entries.
+    // Opens in append mode so previous runs are preserved.
+    // Returns false if the file cannot be opened.
+    bool openLogFile(const std::string& path);
+
     // Write a log entry.
     void log(LogLevel level, std::string_view module, std::string_view message);
 
@@ -54,11 +60,13 @@ public:
 
 private:
     Logger() = default;
+    ~Logger();
 
     mutable std::mutex                   mutex_;
     std::array<Entry, kRingCapacity>     ring_{};
     std::size_t                          head_{0};
     std::atomic<std::size_t>             writeCount_{0};
+    std::FILE*                           logFile_{nullptr};
 };
 
 // ─────────────────────────────────────────────────────────────────────────────

@@ -4,7 +4,6 @@
 #include "audio/AudioEngine.h"
 #include "hrtf/HRTFLoader.h"
 #include "tracking/OpenTrackUDP.h"
-#include <memory>
 
 namespace sht {
 
@@ -38,6 +37,7 @@ public:
     void setBypass(bool bypass) noexcept;
     [[nodiscard]] bool isBypassed() const noexcept;
 
+    void setExternalTracker(OpenTrackUDP* tracker) override;
     void startTracker(const std::string& host, int port) override;
     void stopTracker() override;
     void zeroTracker() noexcept override;
@@ -48,8 +48,8 @@ private:
     HRTFLoader   hrtf_;
     AudioEngine  engine_;
 
-    // Tracker is optional in Music mode.
-    std::unique_ptr<OpenTrackUDP> tracker_;
+    // Borrowed pointer to the global tracker owned by AppController.
+    OpenTrackUDP* externalTracker_ = nullptr;
 
     bool prepared_ = false;
 };

@@ -3,6 +3,7 @@
 #include "app/AppServices.h"
 #include "app/ProfileModel.h"
 #include "audio/DeviceManager.h"
+#include "tracking/OpenTrackUDP.h"
 #include "ui/SpatialRadarViewModel.h"
 
 namespace sht {
@@ -24,6 +25,10 @@ public:
     [[nodiscard]] virtual bool          isRunning() const noexcept = 0;
     [[nodiscard]] virtual OperatingMode mode()      const noexcept = 0;
     [[nodiscard]] virtual PipelineStatus status()   const          = 0;
+
+    // Inject an externally managed tracker. The pointer is borrowed (not owned)
+    // and must remain valid for the lifetime of the pipeline. Call before prepare().
+    virtual void setExternalTracker(OpenTrackUDP* tracker) { (void)tracker; }
 
     // ── Tracker control ──────────────────────────────────────────────────────
     // Start/stop the head-tracker for this pipeline without restarting audio.

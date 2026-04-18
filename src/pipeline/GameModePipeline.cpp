@@ -29,6 +29,10 @@ void loadHRTF(const std::string& hrtfPath, HRTFLoader& hrtf) {
 
 } // namespace
 
+void GameModePipeline::setExternalTracker(OpenTrackUDP* tracker) {
+    externalTracker_ = tracker;
+}
+
 bool GameModePipeline::prepare(const AppProfile& profile, DeviceManager& devMgr) {
     profile_  = profile;
     prepared_ = false;
@@ -36,20 +40,9 @@ bool GameModePipeline::prepare(const AppProfile& profile, DeviceManager& devMgr)
     loadHRTF(profile.audio.hrtfPath, hrtf_);
     engine_.setHRTF(hrtf_);
 
-    // Always attach the tracker so the audio callback receives head orientation.
-    // When OpenTrack is not running, getOrientation() returns (0,0,0) — centred 7.1.
-    engine_.setTracker(&tracker_);
-
-    // Start the tracker here (during prepare) so it is live even if the audio
-    // stream has not yet started.  This is intentionally non-fatal: if
-    // OpenTrack is not running the tracker simply stays at (0,0,0).
-    if (!tracker_.start(profile_.tracker.host,
-                        static_cast<uint16_t>(profile_.tracker.port))) {
-        SHT_LOG_WARN("GamePipeline",
-                     "Tracker failed to bind on " + profile_.tracker.host +
-                     ":" + std::to_string(profile_.tracker.port) +
-                     " — orientation will be zero");
-    }
+    // Attach the externally managed tracker so the audio callback receives
+    // head orientation. The tracker lifecycle is managed by AppController.
+    engine_.setTracker(externalTracker_);
 
     AudioConfig audioCfg;
     audioCfg.sampleRate     = profile.audio.sampleRate;
@@ -88,13 +81,11 @@ bool GameModePipeline::prepare(const AppProfile& profile, DeviceManager& devMgr)
         }
     }
     if (!report.ok()) {
-        tracker_.stop();
         return false;
     }
 
     if (!engine_.open(audioCfg, devMgr)) {
         SHT_LOG_ERROR("GamePipeline", "Failed to open audio stream");
-        tracker_.stop();
         return false;
     }
 
@@ -108,21 +99,8 @@ bool GameModePipeline::start() {
         return false;
     }
 
-    // Tracker is already started in prepare(). Ensure it is running in case
-    // stopTracker() was called after prepare() but before start().
-    if (!tracker_.isRunning()) {
-        if (!tracker_.start(profile_.tracker.host,
-                            static_cast<uint16_t>(profile_.tracker.port))) {
-            SHT_LOG_WARN("GamePipeline",
-                         "Failed to (re)start tracker on " + profile_.tracker.host +
-                         ":" + std::to_string(profile_.tracker.port) +
-                         " — orientation will be zero");
-        }
-    }
-
     if (!engine_.start()) {
         SHT_LOG_ERROR("GamePipeline", "Failed to start audio engine");
-        tracker_.stop();
         return false;
     }
 
@@ -133,7 +111,6 @@ bool GameModePipeline::start() {
 void GameModePipeline::stop() {
     engine_.stop();
     engine_.close();
-    tracker_.stop();
     prepared_ = false;
 }
 
@@ -144,20 +121,17 @@ bool GameModePipeline::isRunning() const noexcept {
 PipelineStatus GameModePipeline::status() const {
     PipelineStatus s;
     s.running        = engine_.isRunning();
-    // trackerActive reflects the live socket state rather than profile_.tracker.enabled,
-    // because profile_.tracker.enabled can be false in safe-mode-fallback profiles even
-    // though the tracker is intentionally running.  isRunning() is the ground truth.
-    s.trackerActive  = tracker_.isRunning();
+    s.trackerActive  = externalTracker_ && externalTracker_->isRunning();
     s.lastCallbackMs = engine_.lastCallbackMs();
     s.dropoutCount   = engine_.dropoutCount();
     s.activePresetId = profile_.activePresetId;
-    s.lastPacketGeneration = tracker_.lastPacketGeneration();
+    s.lastPacketGeneration = externalTracker_ ? externalTracker_->lastPacketGeneration() : 0u;
     return s;
 }
 
 void GameModePipeline::startTracker(const std::string& host, int port) {
-    if (!tracker_.isRunning()) {
-        if (!tracker_.start(host, static_cast<uint16_t>(port))) {
+    if (externalTracker_ && !externalTracker_->isRunning()) {
+        if (!externalTracker_->start(host, static_cast<uint16_t>(port))) {
             SHT_LOG_WARN("GamePipeline",
                          "startTracker: failed to bind on " + host +
                          ":" + std::to_string(port));
@@ -166,11 +140,11 @@ void GameModePipeline::startTracker(const std::string& host, int port) {
 }
 
 void GameModePipeline::stopTracker() {
-    tracker_.stop();
+    if (externalTracker_) externalTracker_->stop();
 }
 
 void GameModePipeline::zeroTracker() noexcept {
-    tracker_.zero();
+    if (externalTracker_) externalTracker_->zero();
 }
 
 void GameModePipeline::setSmoothingFactor(float v) noexcept {
@@ -181,20 +155,15 @@ SpatialRadarViewModel GameModePipeline::spatialSnapshot() const {
     SpatialRadarViewModel snap;
 
     // Query current head orientation from tracker (lock-free)
-    if (tracker_.isRunning()) {
-        snap.headOrientation = tracker_.getOrientation();
-        snap.headPosition    = tracker_.getPosition();
+    if (externalTracker_ && externalTracker_->isRunning()) {
+        snap.headOrientation = externalTracker_->getOrientation();
+        snap.headPosition    = externalTracker_->getPosition();
         snap.hasValidTracker = true;
     } else {
         snap.headOrientation = Orientation{};
         snap.headPosition    = HeadPosition{};
         snap.hasValidTracker = false;
     }
-
-    // Populate fixed 7.1 surround source positions for Games mode.
-    // These represent the virtual speaker positions around the listener.
-    // In a real implementation, intensities would come from the audio engine.
-    // Colors correspond to standard surround channel assignments.
 
     // Standard 7.1 speaker positions (azimuth angles, elevation = 0):
     // FL (Front Left):   +30°     FR (Front Right):  -30°
@@ -216,7 +185,6 @@ SpatialRadarViewModel GameModePipeline::spatialSnapshot() const {
         { -90.0f, 0x00FF00FF}, // SR - green
     };
 
-    // Placeholder intensities (would come from real-time audio analysis)
     for (const auto& spk : kSpeakers) {
         snap.addSource(SpatialSourceInfo{spk.azimuth, 0.0f, 0.5f, spk.color});
     }

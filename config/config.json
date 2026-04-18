@@ -35,9 +35,9 @@
     },
     "tracking": {
       "host": "127.0.0.1",
-      "loss_timeout_ms": 500,
+      "loss_timeout_ms": 500.0,
       "port": 4242,
-      "return_to_neutral_ms": 1500
+      "return_to_neutral_ms": 1500.0
     }
   },
   "profiles": {

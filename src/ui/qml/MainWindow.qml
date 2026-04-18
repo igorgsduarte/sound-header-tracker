@@ -360,6 +360,7 @@ ApplicationWindow {
         }
 
         // ── Status row (DSP latency / dropout counter) ────────────────────────
+        // Fixed height so canvasArea doesn't resize when pipeline starts/stops.
         Item {
             id: statusRow
             anchors {
@@ -368,9 +369,8 @@ ApplicationWindow {
                 right:  parent.right
                 bottomMargin: 2
             }
-            height: bridge.pipelineRunning ? 18 : 0
-            visible: bridge.pipelineRunning
-            clip: true
+            height: 18
+            opacity: bridge.pipelineRunning ? 1.0 : 0.0
 
             Text {
                 anchors.centerIn: parent

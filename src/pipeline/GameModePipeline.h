@@ -24,6 +24,7 @@ public:
     [[nodiscard]] PipelineStatus status()   const          override;
     [[nodiscard]] SpatialRadarViewModel spatialSnapshot() const override;
 
+    void setExternalTracker(OpenTrackUDP* tracker) override;
     void startTracker(const std::string& host, int port) override;
     void stopTracker() override;
     void zeroTracker() noexcept override;
@@ -32,7 +33,8 @@ public:
 private:
     AppProfile      profile_;
     HRTFLoader      hrtf_;
-    OpenTrackUDP    tracker_;
+    // Borrowed pointer to the global tracker owned by AppController.
+    OpenTrackUDP*   externalTracker_ = nullptr;
     AudioEngine     engine_;
     bool            prepared_ = false;
 };

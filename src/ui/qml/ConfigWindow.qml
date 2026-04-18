@@ -225,7 +225,8 @@ Item {
                             Layout.fillWidth: true
                             verticalAlignment: Text.AlignVCenter
 
-                            ToolTip.visible: hovered
+                            HoverHandler { id: headCircumHover }
+                            ToolTip.visible: headCircumHover.hovered
                             ToolTip.delay:   600
                             ToolTip.text:    "Listener head circumference (cm) used for ITD Woodworth model.\n" +
                                              "Average adult: ~57 cm. Range 50–65 cm.\n" +
@@ -241,15 +242,8 @@ Item {
                             editable: true
                             onValueModified: bridge.setHeadCircumferenceCm(value)
 
-                            contentItem: TextInput {
-                                text: headCircumferenceSpinBox.displayText + " cm"
-                                font.pixelSize: 13
-                                color: "#FFFFFF"
-                                horizontalAlignment: Qt.AlignHCenter
-                                verticalAlignment: Qt.AlignVCenter
-                                readOnly: !headCircumferenceSpinBox.editable
-                                inputMethodHints: Qt.ImhDigitsOnly
-                            }
+                            textFromValue: function(val) { return val + " cm" }
+                            valueFromText: function(txt) { return parseInt(txt) }
                         }
                     }
 

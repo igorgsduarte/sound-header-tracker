@@ -29,6 +29,10 @@ void loadHRTFMusic(const std::string& hrtfPath, HRTFLoader& hrtf) {
 
 } // namespace
 
+void MusicModePipeline::setExternalTracker(OpenTrackUDP* tracker) {
+    externalTracker_ = tracker;
+}
+
 bool MusicModePipeline::prepare(const AppProfile& profile, DeviceManager& devMgr) {
     profile_  = profile;
     prepared_ = false;
@@ -36,19 +40,9 @@ bool MusicModePipeline::prepare(const AppProfile& profile, DeviceManager& devMgr
     loadHRTFMusic(profile.audio.hrtfPath, hrtf_);
     engine_.setHRTF(hrtf_);
 
-    // Always create and attach the tracker so the audio callback receives head orientation
-    // when OpenTrack is running.  Start it now (during prepare) so it is live independently
-    // of whether the audio stream opens successfully.
-    tracker_ = std::make_unique<OpenTrackUDP>();
-    engine_.setTracker(tracker_.get());
-
-    if (!tracker_->start(profile_.tracker.host,
-                         static_cast<uint16_t>(profile_.tracker.port))) {
-        SHT_LOG_WARN("MusicPipeline",
-                     "Tracker failed to bind on " + profile_.tracker.host +
-                     ":" + std::to_string(profile_.tracker.port) +
-                     " — using head-locked mode");
-    }
+    // Attach the externally managed tracker so the audio callback receives
+    // head orientation. The tracker lifecycle is managed by AppController.
+    engine_.setTracker(externalTracker_);
 
     AudioConfig audioCfg;
     audioCfg.sampleRate     = profile.audio.sampleRate;
@@ -87,13 +81,11 @@ bool MusicModePipeline::prepare(const AppProfile& profile, DeviceManager& devMgr
         }
     }
     if (!report.ok()) {
-        tracker_->stop();
         return false;
     }
 
     if (!engine_.open(audioCfg, devMgr)) {
         SHT_LOG_ERROR("MusicPipeline", "Failed to open audio stream");
-        tracker_->stop();
         return false;
     }
 
@@ -107,21 +99,8 @@ bool MusicModePipeline::start() {
         return false;
     }
 
-    // Tracker is already started in prepare(). Restart only if it was stopped via
-    // stopTracker() between prepare() and start().
-    if (tracker_ && !tracker_->isRunning()) {
-        if (!tracker_->start(profile_.tracker.host,
-                             static_cast<uint16_t>(profile_.tracker.port))) {
-            SHT_LOG_WARN("MusicPipeline",
-                         "Failed to (re)start tracker on " + profile_.tracker.host +
-                         ":" + std::to_string(profile_.tracker.port) +
-                         " — using head-locked mode");
-        }
-    }
-
     if (!engine_.start()) {
         SHT_LOG_ERROR("MusicPipeline", "Failed to start audio engine");
-        if (tracker_) tracker_->stop();
         return false;
     }
 
@@ -134,7 +113,6 @@ bool MusicModePipeline::start() {
 void MusicModePipeline::stop() {
     engine_.stop();
     engine_.close();
-    if (tracker_) tracker_->stop();
     prepared_ = false;
 }
 
@@ -153,18 +131,17 @@ bool MusicModePipeline::isBypassed() const noexcept {
 PipelineStatus MusicModePipeline::status() const {
     PipelineStatus s;
     s.running        = engine_.isRunning();
-    // trackerActive reflects whether the tracker socket is live.
-    s.trackerActive  = tracker_ != nullptr && tracker_->isRunning();
+    s.trackerActive  = externalTracker_ && externalTracker_->isRunning();
     s.lastCallbackMs = engine_.lastCallbackMs();
     s.dropoutCount   = engine_.dropoutCount();
     s.activePresetId = profile_.activePresetId;
-    s.lastPacketGeneration = tracker_ ? tracker_->lastPacketGeneration() : 0u;
+    s.lastPacketGeneration = externalTracker_ ? externalTracker_->lastPacketGeneration() : 0u;
     return s;
 }
 
 void MusicModePipeline::startTracker(const std::string& host, int port) {
-    if (tracker_ && !tracker_->isRunning()) {
-        if (!tracker_->start(host, static_cast<uint16_t>(port))) {
+    if (externalTracker_ && !externalTracker_->isRunning()) {
+        if (!externalTracker_->start(host, static_cast<uint16_t>(port))) {
             SHT_LOG_WARN("MusicPipeline",
                          "startTracker: failed to bind on " + host +
                          ":" + std::to_string(port));
@@ -173,11 +150,11 @@ void MusicModePipeline::startTracker(const std::string& host, int port) {
 }
 
 void MusicModePipeline::stopTracker() {
-    if (tracker_) tracker_->stop();
+    if (externalTracker_) externalTracker_->stop();
 }
 
 void MusicModePipeline::zeroTracker() noexcept {
-    if (tracker_) tracker_->zero();
+    if (externalTracker_) externalTracker_->zero();
 }
 
 void MusicModePipeline::setSmoothingFactor(float v) noexcept {
@@ -188,9 +165,9 @@ SpatialRadarViewModel MusicModePipeline::spatialSnapshot() const {
     SpatialRadarViewModel snap;
 
     // Query current head orientation from tracker (lock-free) if available
-    if (tracker_ && tracker_->isRunning()) {
-        snap.headOrientation = tracker_->getOrientation();
-        snap.headPosition    = tracker_->getPosition();
+    if (externalTracker_ && externalTracker_->isRunning()) {
+        snap.headOrientation = externalTracker_->getOrientation();
+        snap.headPosition    = externalTracker_->getPosition();
         snap.hasValidTracker = true;
     } else {
         snap.headOrientation = Orientation{};
@@ -199,8 +176,6 @@ SpatialRadarViewModel MusicModePipeline::spatialSnapshot() const {
     }
 
     // Music mode: stereo field represented as two virtual sources (L/R)
-    // FL at +30°, FR at -30° (standard stereo speaker layout)
-    // Colors: matching cyan for L/R stereo pair
     snap.addSource(SpatialSourceInfo{ 30.0f, 0.0f, 0.6f, 0x00FFFFFF}); // Left  - cyan
     snap.addSource(SpatialSourceInfo{-30.0f, 0.0f, 0.6f, 0x00FFFFFF}); // Right - cyan
 

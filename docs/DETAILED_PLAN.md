@@ -483,7 +483,7 @@ FASE 3.6-3.8 (UPOLS + Near-field + ITD) → FASE 4 (UI) → FASE 5 (Testes)
 - [x] **F2:** Centralização de tracker funcional via UI - DONE
 - [x] **F3:** BRT processando 7.1 → binaural com HRTF SOFA real, UPOLS ativo
 - [x] **F4:** Todas as seções da UI operacionais conforme `docs/Tela de Configurações.md`
-- [ ] **F5:** 100% dos testes passando, latência documentada
+- [x] **F5:** 100% dos testes passando, latência documentada
 ---
 
 ## Dependências Externas a Adicionar
@@ -507,3 +507,5 @@ FASE 3.6-3.8 (UPOLS + Near-field + ITD) → FASE 4 (UI) → FASE 5 (Testes)
 | SOFA AES69-2022        | https://www.sofaconventions.org/                                                 |
 | libmysofa              | https://github.com/hoene/libmysofa                                               |
 | Eigen3 Geometry        | https://eigen.tuxfamily.org/dox/group__Geometry__Module.html                     |
+
+
