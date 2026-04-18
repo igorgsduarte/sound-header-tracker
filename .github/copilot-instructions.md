@@ -93,5 +93,4 @@ Presenters (`DashboardPresenter`, `SetupWizardPresenter`, etc.) are toolkit-agno
 - SOFA loading is a stub — always falls back to synthetic HRTF.
 - `tracker_host` config field is logged but the socket binds to `INADDR_ANY`.
 - `output_channels` in JSON is ignored; output is hardcoded to 2 channels.
-- `DeviceManager::validateSelection()` exists but is not called before opening the audio stream.
-- `AudioConfig::exclusiveOutput` defaults to `true` (required to break WASAPI loopback feedback in Games mode); if the hardware rejects exclusive mode, the engine auto-falls back to shared mode with a log warning.
+- `AudioConfig::exclusiveOutput` defaults to `true` across all config layers (`EngineConfig`, `AudioRoutingProfile`, `AudioConfig`). If the hardware rejects exclusive mode, the engine auto-falls back to shared mode with a log warning. The toggle is exposed via `AppBridge::exclusiveOutput` and the ConfigWindow "WASAPI Exclusive Mode" switch.

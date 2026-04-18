@@ -33,6 +33,7 @@ class AppBridge : public QObject {
     Q_PROPERTY(QStringList availableDevices READ availableDevices NOTIFY availableDevicesChanged)
     Q_PROPERTY(double sampleRate READ sampleRate NOTIFY sampleRateChanged)
     Q_PROPERTY(int bufferSize READ bufferSize NOTIFY bufferSizeChanged)
+    Q_PROPERTY(bool exclusiveOutput READ exclusiveOutput NOTIFY exclusiveOutputChanged)
 
     // Tracking config
     Q_PROPERTY(QString trackerHost READ trackerHost NOTIFY trackerHostChanged)
@@ -95,6 +96,7 @@ public:
     [[nodiscard]] QStringList availableDevices()  const;
     [[nodiscard]] double      sampleRate()        const;
     [[nodiscard]] int         bufferSize()        const;
+    [[nodiscard]] bool        exclusiveOutput()   const;
     [[nodiscard]] QString     trackerHost()       const;
     [[nodiscard]] int         trackerPort()       const;
     [[nodiscard]] QString     hrtfPath()          const;
@@ -122,6 +124,7 @@ public:
     Q_INVOKABLE void setInputDevice(int index);
     Q_INVOKABLE void setSampleRate(double rate);
     Q_INVOKABLE void setBufferSize(int size);
+    Q_INVOKABLE void setExclusiveOutput(bool enabled);
     Q_INVOKABLE void setTrackerHost(QString host);
     Q_INVOKABLE void setTrackerPort(int port);
     Q_INVOKABLE void setHrtfPath(QString path);
@@ -141,6 +144,7 @@ signals:
     void availableDevicesChanged();
     void sampleRateChanged();
     void bufferSizeChanged();
+    void exclusiveOutputChanged();
     void trackerHostChanged();
     void trackerPortChanged();
     void hrtfPathChanged();
@@ -172,6 +176,7 @@ private:
     int     pendingInputDevice_;
     double  pendingSampleRate_;
     int     pendingBufferSize_;
+    bool    pendingExclusiveOutput_;
     QString pendingTrackerHost_;
     int     pendingTrackerPort_;
     QString pendingHrtfPath_;

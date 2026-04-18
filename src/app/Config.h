@@ -21,7 +21,10 @@ struct EngineConfig {
     std::string hrtfPath;
     // When true, the output device is opened in WASAPI exclusive mode on Windows
     // so that only the processed audio from this app reaches the headphones.
-    bool        exclusiveOutput = false;
+    // Default true: exclusive mode removes the endpoint from the Windows shared
+    // mixer, preventing WASAPI loopback from capturing SHT's own output (feedback
+    // loop). Falls back to shared mode automatically if the device rejects exclusive.
+    bool        exclusiveOutput = true;
     // Head-tracking smoothing factor (0.0 = no smoothing, 1.0 = maximum).
     float       smoothingFactor = 0.5f;
     // Audio driver backend: "wasapi" (default) or "asio".

@@ -15,6 +15,7 @@ AppBridge::AppBridge(AppConfig config, std::string configPath, QObject* parent)
     , pendingInputDevice_(controller_->config().engine.inputDevice)
     , pendingSampleRate_(controller_->config().engine.sampleRate)
     , pendingBufferSize_(controller_->config().engine.bufferSize)
+    , pendingExclusiveOutput_(controller_->config().engine.exclusiveOutput)
     , pendingTrackerHost_(QString::fromStdString(controller_->config().engine.trackerHost))
     , pendingTrackerPort_(controller_->config().engine.trackerPort)
     , pendingHrtfPath_(QString::fromStdString(controller_->config().engine.hrtfPath))
@@ -85,6 +86,10 @@ double AppBridge::sampleRate() const {
 
 int AppBridge::bufferSize() const {
     return controller_->config().engine.bufferSize;
+}
+
+bool AppBridge::exclusiveOutput() const {
+    return controller_->config().engine.exclusiveOutput;
 }
 
 QString AppBridge::trackerHost() const {
@@ -218,7 +223,8 @@ void AppBridge::saveConfig() {
     controller_->applyAudioSettings(
         pendingSampleRate_,
         pendingBufferSize_,
-        static_cast<float>(pendingSmoothingFactor_)
+        static_cast<float>(pendingSmoothingFactor_),
+        pendingExclusiveOutput_
     );
 
     controller_->persistConfig();
@@ -227,6 +233,7 @@ void AppBridge::saveConfig() {
     emit inputDeviceIndexChanged();
     emit sampleRateChanged();
     emit bufferSizeChanged();
+    emit exclusiveOutputChanged();
     emit trackerHostChanged();
     emit trackerPortChanged();
     emit hrtfPathChanged();
@@ -250,6 +257,10 @@ void AppBridge::setSampleRate(double rate) {
 
 void AppBridge::setBufferSize(int size) {
     pendingBufferSize_ = size;
+}
+
+void AppBridge::setExclusiveOutput(bool enabled) {
+    pendingExclusiveOutput_ = enabled;
 }
 
 void AppBridge::setTrackerHost(QString host) {

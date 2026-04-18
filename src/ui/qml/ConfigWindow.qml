@@ -161,6 +161,32 @@ Item {
                         }
                     }
 
+                    // WASAPI Exclusive Mode toggle
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 8
+
+                        Switch {
+                            id: exclusiveOutputSwitch
+                            checked: bridge.exclusiveOutput
+                            onToggled: bridge.setExclusiveOutput(checked)
+
+                            contentItem: Text {
+                                text: "WASAPI Exclusive Mode"
+                                color: exclusiveOutputSwitch.checked ? "#A78BFA" : "#8E8E93"
+                                font.pixelSize: 14
+                                leftPadding: exclusiveOutputSwitch.indicator.width + 8
+                                verticalAlignment: Text.AlignVCenter
+                            }
+
+                            ToolTip.visible: hovered
+                            ToolTip.delay:   600
+                            ToolTip.text:    "Removes output from Windows mixer — prevents feedback loop.\n" +
+                                             "Requires headphones as a dedicated output device.\n" +
+                                             "Falls back to shared mode if the hardware rejects exclusive access."
+                        }
+                    }
+
                     // Tracker host + port
                     RowLayout {
                         Layout.fillWidth: true

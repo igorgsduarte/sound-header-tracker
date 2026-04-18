@@ -396,10 +396,12 @@ void AppController::applyConfigDelta(int               inputDevice,
     }
 }
 
-void AppController::applyAudioSettings(double sampleRate, int bufferSize, float smoothingFactor) {
-    config_.engine.sampleRate      = sampleRate;
-    config_.engine.bufferSize      = bufferSize;
-    config_.engine.smoothingFactor = smoothingFactor;
+void AppController::applyAudioSettings(double sampleRate, int bufferSize,
+                                       float smoothingFactor, bool exclusiveOutput) {
+    config_.engine.sampleRate       = sampleRate;
+    config_.engine.bufferSize       = bufferSize;
+    config_.engine.smoothingFactor  = smoothingFactor;
+    config_.engine.exclusiveOutput  = exclusiveOutput;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

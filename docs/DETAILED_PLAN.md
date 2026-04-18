@@ -37,7 +37,7 @@
 
 ---
 
-## <span id="fase-0">FASE 0 — Correção dos Bugs Críticos</span>
+## FASE 0 — Correção dos Bugs Críticos  
 
 > **Prioridade: BLOQUEANTE** — Esses bugs invalidam qualquer uso real do software.
 
@@ -508,7 +508,7 @@ FASE 3.6-3.8 (UPOLS + Near-field + ITD) → FASE 4 (UI) → FASE 5 (Testes)
 | SOFA AES69-2022        | https://www.sofaconventions.org/                                                 |
 | libmysofa              | https://github.com/hoene/libmysofa                                               |
 | Eigen3 Geometry        | https://eigen.tuxfamily.org/dox/group__Geometry__Module.html                     |
-|                        |                                                                                  |
 
 ## Fase já executadas
-- [Fase 0](#fase-0)
+- Fase 0
+- Fase 1

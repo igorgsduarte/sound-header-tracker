@@ -15,8 +15,10 @@ struct AudioRoutingProfile {
     int         bufferSize     = 64;
     std::string hrtfPath;
     // When true the output device is opened in WASAPI exclusive mode on Windows,
-    // preventing any other audio from reaching the headphones.
-    bool        exclusiveOutput = false;
+    // preventing any other audio from reaching the headphones and breaking the
+    // WASAPI loopback feedback loop. Falls back to shared mode if the hardware
+    // rejects exclusive mode.
+    bool        exclusiveOutput = true;
     // Audio driver backend: WASAPI (default) or ASIO (requires FlexASIO).
     AudioBackend backend        = AudioBackend::WASAPI;
     // ASIO driver name (used when backend == ASIO). Empty = use "FlexASIO".

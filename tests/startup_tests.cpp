@@ -250,10 +250,11 @@ static void test_tracker_failure_does_not_block_validation() {
 
 static void test_config_safe_defaults_use_minus_one_devices() {
     // Regression: config.json must not ship with hardcoded device indices.
+    // exclusiveOutput defaults to true to prevent WASAPI loopback feedback.
     const AppConfig defaults = makeDefaultConfig();
     EXPECT_TRUE(defaults.engine.inputDevice  == -1);
     EXPECT_TRUE(defaults.engine.outputDevice == -1);
-    EXPECT_TRUE(!defaults.engine.exclusiveOutput);
+    EXPECT_TRUE(defaults.engine.exclusiveOutput);
 }
 
 int main() {

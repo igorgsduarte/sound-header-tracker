@@ -63,6 +63,28 @@ bool GameModePipeline::prepare(const AppProfile& profile, DeviceManager& devMgr)
     audioCfg.asioDriverName = profile.audio.asioDriverName;
     audioCfg.engineMode     = AudioEngineMode::Surround71Binaural;
 
+    AudioStreamRequest request;
+    request.inputDevice    = profile.audio.inputDevice;
+    request.outputDevice   = profile.audio.outputDevice;
+    request.inputChannels  = profile.audio.inputChannels;
+    request.outputChannels = profile.audio.outputChannels;
+    request.sampleRate     = profile.audio.sampleRate;
+
+    const DeviceValidationReport report = devMgr.validateSelection(request);
+    for (const auto& issue : report.issues) {
+        if (issue.blocking) {
+            SHT_LOG_ERROR("GamePipeline",
+                          "Device validation failed [" + issue.code + "]: " + issue.summary);
+        } else {
+            SHT_LOG_WARN("GamePipeline",
+                         "Device validation warning [" + issue.code + "]: " + issue.summary);
+        }
+    }
+    if (!report.ok()) {
+        tracker_.stop();
+        return false;
+    }
+
     if (!engine_.open(audioCfg, devMgr)) {
         SHT_LOG_ERROR("GamePipeline", "Failed to open audio stream");
         tracker_.stop();
