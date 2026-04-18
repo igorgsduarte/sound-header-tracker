@@ -10,7 +10,7 @@
       "asio_driver": "FlexASIO",
       "backend": "asio",
       "buffer_size": 64,
-      "exclusive_output": false,
+      "exclusive_output": true,
       "input_channels": 2,
       "input_device": -1,
       "output_channels": 2,

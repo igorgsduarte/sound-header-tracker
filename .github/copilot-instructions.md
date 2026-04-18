@@ -67,6 +67,9 @@ The `sht_lib` static library contains all engine/DSP code and is linked by both 
 ### Orientation Units
 `Orientation` stores **degrees**. OpenTrack UDP, `AudioEngine`, and `Ambisonics` all operate in degrees. Call `Orientation::degreesToRadians()` only when feeding values to trig functions. `fromDegrees()` is `[[deprecated]]` — use `degreesToRadians()` instead.
 
+### Ambisonics Rotation Convention
+`SpatialMath::ambisonicsRotationMatrix()` applies **`R3.transpose()`** (the inverse rotation) to the B-format XYZ channels. This counter-rotates the sound field against the listener's head movement, keeping all sound sources anchored in world space. For an orthogonal matrix, `R^-1 = R^T`. Example: listener yaw = +90° (head left) → front source (X=1) appears at Y=-1 (listener's right).
+
 ### Real-Time Callback Constraints (`AudioEngine::onAudio`)
 - No heap allocation
 - No mutex
@@ -91,3 +94,4 @@ Presenters (`DashboardPresenter`, `SetupWizardPresenter`, etc.) are toolkit-agno
 - `tracker_host` config field is logged but the socket binds to `INADDR_ANY`.
 - `output_channels` in JSON is ignored; output is hardcoded to 2 channels.
 - `DeviceManager::validateSelection()` exists but is not called before opening the audio stream.
+- `AudioConfig::exclusiveOutput` defaults to `true` (required to break WASAPI loopback feedback in Games mode); if the hardware rejects exclusive mode, the engine auto-falls back to shared mode with a log warning.

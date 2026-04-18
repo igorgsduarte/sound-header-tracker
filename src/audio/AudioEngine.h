@@ -56,7 +56,10 @@ struct AudioConfig {
     // ASIO driver name (used when backend == ASIO), e.g. "FlexASIO".
     std::string     asioDriverName;
     // WASAPI exclusive mode (backend == WASAPI only).
-    bool            exclusiveOutput = false;
+    // Default true: exclusive mode removes the endpoint from the Windows shared
+    // mixer, preventing WASAPI loopback from capturing SHT's own output (feedback
+    // loop). Falls back to shared mode automatically if the device rejects exclusive.
+    bool            exclusiveOutput = true;
     // Tracker-loss detection: after this many ms of silence the engine begins
     // slewing the orientation back to (0,0,0).
     double          lossTimeoutMs       = 500.0;

@@ -59,8 +59,10 @@ Eigen::Matrix4f ambisonicsRotationMatrix(const Orientation& o) noexcept {
     Eigen::Matrix3f R3 = rotationMatrixFromOrientation(o);
 
     Eigen::Matrix4f M = Eigen::Matrix4f::Zero();
-    M(0, 0) = 1.0f;           // W unchanged
-    M.block<3, 3>(1, 1) = R3; // rotate X/Y/Z channels
+    M(0, 0) = 1.0f;                        // W unchanged
+    M.block<3, 3>(1, 1) = R3.transpose(); // inverse rotation: counter-rotates XYZ channels
+                                           // to keep sound sources world-anchored as the
+                                           // listener moves (R^-1 = R^T for orthogonal R)
 
     return M;
 }

@@ -634,6 +634,24 @@ static void test_profile_store_validate_bad_channels() {
     EXPECT_TRUE(foundChannelIssue);
 }
 
+// 24. Ambisonics rotation direction: world-anchored sources
+//     When the listener turns left (yaw = +90°), a world-fixed source directly
+//     in front (B-format X = 1) must appear to come from the RIGHT (Y = -1).
+static void test_ambisonics_rotation_direction() {
+    // Listener turned 90° to the left.
+    Orientation o{90.0f, 0.0f, 0.0f};
+    Eigen::Matrix4f M = ambisonicsRotationMatrix(o);
+
+    // Front source encoded into B-format: W=1, X=1, Y=0, Z=0
+    Eigen::Vector4f front{1.0f, 1.0f, 0.0f, 0.0f};
+    Eigen::Vector4f rotated = M * front;
+
+    EXPECT_NEAR(rotated[0],  1.0f, 1e-4f); // W unchanged
+    EXPECT_NEAR(rotated[1],  0.0f, 1e-4f); // X ≈ 0 (no longer forward)
+    EXPECT_NEAR(rotated[2], -1.0f, 1e-4f); // Y = -1 → source appears on listener's right
+    EXPECT_NEAR(rotated[3],  0.0f, 1e-4f); // Z unchanged (no elevation)
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 
 int main() {
@@ -662,6 +680,7 @@ int main() {
     test_dependency_validator_music_mode();
     test_dependency_validator_games_mode_requires_tracker();
     test_profile_store_validate_bad_channels();
+    test_ambisonics_rotation_direction();
 
     int total = gTestsPassed + gTestsFailed;
     std::printf("[results] %d/%d tests passed\n", gTestsPassed, total);
