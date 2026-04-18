@@ -21,6 +21,8 @@ struct AudioRoutingProfile {
     bool        exclusiveOutput = true;
     // Enable near-field attenuation in the BRT binaural renderer.
     bool        nearFieldEnabled = true;
+    // Head circumference (cm) → ITD head radius for BRT. Default 57 cm ≈ 0.0907 m.
+    float       headCircumferenceCm = 57.0f;
     // Audio driver backend: WASAPI (default) or ASIO (requires FlexASIO).
     AudioBackend backend        = AudioBackend::WASAPI;
     // ASIO driver name (used when backend == ASIO). Empty = use "FlexASIO".

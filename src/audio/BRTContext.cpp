@@ -57,6 +57,7 @@ struct BRTContext::Impl {
     BRTBase::CBRTManager                                                    manager;
     std::shared_ptr<BRTBase::CListener>                                     listener;
     std::shared_ptr<BRTListenerModel::CListenerDirectHRTFConvolutionModel>  listenerModel;
+    std::shared_ptr<BRTServices::CSphericalInterpolatedFIRTable>            hrtf;
     std::array<
         std::shared_ptr<BRTSourceModel::CSourceOmnidirectionalModel>, 8>    sources;
 
@@ -208,6 +209,7 @@ bool BRTContext::loadSOFA(const std::string& path) {
     impl_->listenerModel->SetHRTF(hrtf);
     impl_->manager.EndSetup();
 
+    impl_->hrtf         = hrtf;  // keep reference so SetHeadRadius can be called later
     impl_->hrtfLoaded   = true;
     impl_->usingFallback = false;
     std::fprintf(stderr, "[BRTContext] HRTF loaded from SOFA: %s\n", path.c_str());
@@ -226,6 +228,18 @@ void BRTContext::setNearField(bool enabled) noexcept {
         impl_->listenerModel->DisableNearFieldEffect();
 #else
     (void)enabled;
+#endif
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+
+void BRTContext::setHeadRadius(float radiusM) noexcept {
+#ifdef SHT_HAS_BRT
+    if (!impl_->hrtf) return;
+    if (radiusM > 0.0f)
+        impl_->hrtf->SetHeadRadius(radiusM);
+#else
+    (void)radiusM;
 #endif
 }
 

@@ -23,6 +23,7 @@ std::vector<AppProfile> ProfileStore::loadAll(const AppConfig& config) const {
         ap.audio.hrtfPath       = config.engine.hrtfPath;
         ap.audio.exclusiveOutput = config.engine.exclusiveOutput;
         ap.audio.nearFieldEnabled = config.engine.nearFieldEnabled;
+        ap.audio.headCircumferenceCm = config.engine.headCircumferenceCm;
         ap.audio.smoothingFactor = config.engine.smoothingFactor;
         // Map engine-level backend selection into the profile.
         ap.audio.backend       = (config.engine.audioBackend == "asio")

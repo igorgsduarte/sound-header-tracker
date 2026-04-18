@@ -38,6 +38,13 @@ public:
     // Default: enabled. May be called at any time; takes effect on the next block.
     void setNearField(bool enabled) noexcept;
 
+    // Set the listener's head radius (in meters) for ITD computation.
+    // Pass circumference_cm / (200 * π) to convert from centimetres.
+    // When a SOFA file is loaded the ITD from the file is used by default;
+    // calling this overrides it with a Woodworth spherical-head model.
+    // Default: 57 cm circumference → ~0.0907 m.
+    void setHeadRadius(float radiusM) noexcept;
+
     // Update listener orientation from OpenTrack yaw/pitch/roll (degrees).
     // RT-safe: pure computation, no allocation, no mutex.
     void updateListenerOrientation(float yawDeg, float pitchDeg, float rollDeg) noexcept;

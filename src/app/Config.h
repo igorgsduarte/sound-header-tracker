@@ -27,6 +27,10 @@ struct EngineConfig {
     bool        exclusiveOutput = true;
     // Enable near-field attenuation in the BRT binaural renderer (~0.70m sources).
     bool        nearFieldEnabled = true;
+    // Head circumference (cm) used to derive the ITD head radius for BRT's
+    // Woodworth spherical-head model. Default 57 cm → ~0.0907 m radius.
+    // Only meaningful when SHT_HAS_BRT is defined and a SOFA file is loaded.
+    float       headCircumferenceCm = 57.0f;
     // Head-tracking smoothing factor (0.0 = no smoothing, 1.0 = maximum).
     float       smoothingFactor = 0.5f;
     // Audio driver backend: "wasapi" (default) or "asio".

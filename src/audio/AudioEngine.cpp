@@ -378,6 +378,9 @@ bool AudioEngine::open(const AudioConfig& cfg, const DeviceManager& dm) {
             brtContext_.setNearField(cfg.nearFieldEnabled);
             if (!cfg.hrtfPath.empty())
                 brtContext_.loadSOFA(cfg.hrtfPath);
+            // Apply head radius for ITD (Woodworth model). Convert cm → metres.
+            constexpr float kPi = 3.14159265358979f;
+            brtContext_.setHeadRadius(cfg.headCircumferenceCm / (200.0f * kPi));
         }
     }
 

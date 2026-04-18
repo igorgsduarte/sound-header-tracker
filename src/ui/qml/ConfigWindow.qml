@@ -213,6 +213,46 @@ Item {
                         }
                     }
 
+                    // Head Circumference (ITD model)
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 8
+
+                        Text {
+                            text: "Head Circumference"
+                            color: "#8E8E93"
+                            font.pixelSize: 14
+                            Layout.fillWidth: true
+                            verticalAlignment: Text.AlignVCenter
+
+                            ToolTip.visible: hovered
+                            ToolTip.delay:   600
+                            ToolTip.text:    "Listener head circumference (cm) used for ITD Woodworth model.\n" +
+                                             "Average adult: ~57 cm. Range 50–65 cm.\n" +
+                                             "Applies only in BRT Games mode. Requires pipeline restart."
+                        }
+
+                        SpinBox {
+                            id: headCircumferenceSpinBox
+                            from: 50
+                            to: 65
+                            value: Math.round(bridge.headCircumferenceCm)
+                            stepSize: 1
+                            editable: true
+                            onValueModified: bridge.setHeadCircumferenceCm(value)
+
+                            contentItem: TextInput {
+                                text: headCircumferenceSpinBox.displayText + " cm"
+                                font.pixelSize: 13
+                                color: "#FFFFFF"
+                                horizontalAlignment: Qt.AlignHCenter
+                                verticalAlignment: Qt.AlignVCenter
+                                readOnly: !headCircumferenceSpinBox.editable
+                                inputMethodHints: Qt.ImhDigitsOnly
+                            }
+                        }
+                    }
+
                     // Tracker host + port
                     RowLayout {
                         Layout.fillWidth: true

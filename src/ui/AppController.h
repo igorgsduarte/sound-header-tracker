@@ -105,7 +105,8 @@ public:
     // is required for sampleRate/bufferSize/exclusiveOutput changes to take effect.
     // Call persistConfig() afterwards to save to disk.
     void applyAudioSettings(double sampleRate, int bufferSize,
-                            float smoothingFactor, bool exclusiveOutput, bool nearFieldEnabled);
+                            float smoothingFactor, bool exclusiveOutput, bool nearFieldEnabled,
+                            float headCircumferenceCm);
 
     // Persist the in-memory config to configPath_.
     // Returns false if the write fails.

@@ -72,6 +72,10 @@ struct AudioConfig {
     // BRT near-field effect: distance-based ILD compensation (~0.70 m source distance).
     // Default true; only effective when SHT_HAS_BRT is defined.
     bool            nearFieldEnabled    = true;
+    // Head circumference (cm) for ITD Woodworth spherical-head model. Default 57 cm.
+    // Converts to head radius m via: r = circumferenceCm / (200 * π).
+    // Only effective when SHT_HAS_BRT is defined.
+    float           headCircumferenceCm = 57.0f;
 };
 
 // ─────────────────────────────────────────────────────────────────────────────

@@ -60,6 +60,7 @@ bool GameModePipeline::prepare(const AppProfile& profile, DeviceManager& devMgr)
     audioCfg.outputChannels = profile.audio.outputChannels;
     audioCfg.exclusiveOutput = profile.audio.exclusiveOutput;
     audioCfg.nearFieldEnabled = profile.audio.nearFieldEnabled;
+    audioCfg.headCircumferenceCm = profile.audio.headCircumferenceCm;
     audioCfg.backend        = profile.audio.backend;
     audioCfg.asioDriverName = profile.audio.asioDriverName;
     audioCfg.smoothingFactor = profile.audio.smoothingFactor;

@@ -17,6 +17,7 @@ AppBridge::AppBridge(AppConfig config, std::string configPath, QObject* parent)
     , pendingBufferSize_(controller_->config().engine.bufferSize)
     , pendingExclusiveOutput_(controller_->config().engine.exclusiveOutput)
     , pendingNearFieldEnabled_(controller_->config().engine.nearFieldEnabled)
+    , pendingHeadCircumferenceCm_(static_cast<double>(controller_->config().engine.headCircumferenceCm))
     , pendingTrackerHost_(QString::fromStdString(controller_->config().engine.trackerHost))
     , pendingTrackerPort_(controller_->config().engine.trackerPort)
     , pendingHrtfPath_(QString::fromStdString(controller_->config().engine.hrtfPath))
@@ -95,6 +96,10 @@ bool AppBridge::exclusiveOutput() const {
 
 bool AppBridge::nearFieldEnabled() const {
     return controller_->config().engine.nearFieldEnabled;
+}
+
+double AppBridge::headCircumferenceCm() const {
+    return static_cast<double>(controller_->config().engine.headCircumferenceCm);
 }
 
 QString AppBridge::trackerHost() const {
@@ -234,7 +239,8 @@ void AppBridge::saveConfig() {
         pendingBufferSize_,
         static_cast<float>(pendingSmoothingFactor_),
         pendingExclusiveOutput_,
-        pendingNearFieldEnabled_
+        pendingNearFieldEnabled_,
+        static_cast<float>(pendingHeadCircumferenceCm_)
     );
 
     controller_->persistConfig();
@@ -245,6 +251,7 @@ void AppBridge::saveConfig() {
     emit bufferSizeChanged();
     emit exclusiveOutputChanged();
     emit nearFieldEnabledChanged();
+    emit headCircumferenceCmChanged();
     emit trackerHostChanged();
     emit trackerPortChanged();
     emit hrtfPathChanged();
@@ -276,6 +283,10 @@ void AppBridge::setExclusiveOutput(bool enabled) {
 
 void AppBridge::setNearFieldEnabled(bool enabled) {
     pendingNearFieldEnabled_ = enabled;
+}
+
+void AppBridge::setHeadCircumferenceCm(double cm) {
+    pendingHeadCircumferenceCm_ = cm;
 }
 
 void AppBridge::setTrackerHost(QString host) {

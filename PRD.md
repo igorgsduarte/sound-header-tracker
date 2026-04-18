@@ -333,6 +333,7 @@ Arquivo: `config/config.json`, schema version `2`.
       "output_channels": 2,
       "exclusive_output": false,
       "near_field_enabled": true,
+      "head_circumference_cm": 57.0,
       "smoothing_factor": 0.5
     },
     "tracking": { "host": "127.0.0.1", "port": 4242 },
@@ -362,6 +363,7 @@ Arquivo: `config/config.json`, schema version `2`.
 | `engine.audio.output_channels` | `2` | presente no JSON, **ignorado** no runtime |
 | `engine.audio.exclusive_output` | `false` | WASAPI exclusive mode no Windows |
 | `engine.audio.near_field_enabled` | `true` | atenuação near-field BRT (~0.70 m); requer restart |
+| `engine.audio.head_circumference_cm` | `57.0` | circunferência da cabeça (cm) para ITD Woodworth; requer restart |
 | `engine.audio.smoothing_factor` | `0.5` | suavização IIR da orientação (0–1) |
 | `engine.tracking.host` | `127.0.0.1` | logado; **não** restringe o bind do socket |
 | `engine.tracking.port` | `4242` | porta UDP do listener |
