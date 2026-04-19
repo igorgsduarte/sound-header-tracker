@@ -475,11 +475,30 @@ static std::string flexASIORenderDeviceName(const DeviceManager& dm, int deviceI
 //   1) Explicit inputDevice if it points to a WASAPI render endpoint.
 //   2) outputDevice (legacy behavior) when no dedicated capture endpoint is set.
 static std::string flexASIOLoopbackRenderName(const DeviceManager& dm,
-                                              int inputDevice,
-                                              int outputDevice) {
+                                               int inputDevice,
+                                               int outputDevice) {
     const std::string inputRender = flexASIORenderDeviceName(dm, inputDevice);
-    if (!inputRender.empty()) return inputRender;
-    return flexASIORenderDeviceName(dm, outputDevice);
+    const std::string outputRender = flexASIORenderDeviceName(dm, outputDevice);
+
+    // Preferred: explicit loopback source when it differs from the output endpoint.
+    if (!inputRender.empty() && (outputRender.empty() || inputRender != outputRender)) {
+        return inputRender;
+    }
+
+    // Avoid capturing and rendering on the same endpoint when possible.
+    // This can re-introduce dry+processed bleed/feedback with loopback capture.
+    for (const char* pattern : {"SHT Virtual", "CABLE Input", "CABLE In", "BlackHole"}) {
+        const int idx = dm.findByName(pattern, /*requireInput=*/false, /*requireOutput=*/true);
+        if (idx < 0) continue;
+        const std::string candidate = flexASIORenderDeviceName(dm, idx);
+        if (!candidate.empty() && candidate != outputRender) {
+            return candidate;
+        }
+    }
+
+    // Last resort: legacy behavior (loopback on the output endpoint itself).
+    if (!outputRender.empty()) return outputRender;
+    return inputRender;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

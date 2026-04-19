@@ -51,7 +51,17 @@ AppBridge::AppBridge(AppConfig config, std::string configPath, QObject* parent)
         }
     });
 
-    if (!controller_->startPipeline()) {
+    bool started = controller_->startPipeline();
+
+    // ASIO/FlexASIO can come up with stale loopback routing on the very first
+    // stream open after process start on some systems. A quick warm restart
+    // mirrors the user workaround (mode switch) and stabilizes startup routing.
+    if (started && controller_->config().engine.audioBackend == "asio") {
+        controller_->stopPipeline();
+        started = controller_->startPipeline();
+    }
+
+    if (!started) {
         setLastError(QString::fromStdString(controller_->lastError()));
         // Use the state machine's current state to set appState_.
         const AppState sm = stateMachine_.currentState();

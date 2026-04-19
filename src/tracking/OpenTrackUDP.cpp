@@ -25,6 +25,52 @@ namespace sht {
 
 namespace {
 
+enum class PosePacketLayout {
+    XYZ_YPR, // [x,y,z,yaw,pitch,roll]
+    YPR_XYZ, // [yaw,pitch,roll,x,y,z]
+};
+
+[[nodiscard]] float norm3(double a, double b, double c) noexcept {
+    return static_cast<float>(std::sqrt(a * a + b * b + c * c));
+}
+
+[[nodiscard]] float maxAbs3(double a, double b, double c) noexcept {
+    const float aa = static_cast<float>(std::abs(a));
+    const float bb = static_cast<float>(std::abs(b));
+    const float cc = static_cast<float>(std::abs(c));
+    return (aa > bb) ? ((aa > cc) ? aa : cc) : ((bb > cc) ? bb : cc);
+}
+
+// OpenTrack deployments in the wild can use either [x,y,z,y,p,r] or [y,p,r,x,y,z].
+// Keep XYZ_YPR as default, but switch when one triplet is clearly rotational
+// activity while the other remains near-centred positional data.
+[[nodiscard]] PosePacketLayout detectLayout(const double vals[6],
+                                            PosePacketLayout current) noexcept {
+    constexpr float kLikelyAngle = 20.0f;
+    constexpr float kLikelyPos   = 15.0f;
+    constexpr float kMinActivity = 12.0f;
+    constexpr float kRatio       = 1.8f;
+
+    const float firstMax   = maxAbs3(vals[0], vals[1], vals[2]);
+    const float secondMax  = maxAbs3(vals[3], vals[4], vals[5]);
+    const float firstNorm  = norm3(vals[0], vals[1], vals[2]);
+    const float secondNorm = norm3(vals[3], vals[4], vals[5]);
+
+    if (firstMax >= kLikelyAngle && secondMax <= kLikelyPos) {
+        return PosePacketLayout::YPR_XYZ;
+    }
+    if (secondMax >= kLikelyAngle && firstMax <= kLikelyPos) {
+        return PosePacketLayout::XYZ_YPR;
+    }
+    if (firstNorm >= kMinActivity && firstNorm > secondNorm * kRatio) {
+        return PosePacketLayout::YPR_XYZ;
+    }
+    if (secondNorm >= kMinActivity && secondNorm > firstNorm * kRatio) {
+        return PosePacketLayout::XYZ_YPR;
+    }
+    return current;
+}
+
 // Only reject NaN/Inf values. Range clamping is done in the DSP/UI layers
 // so we don't accidentally drop valid packets from trackers that report large
 // or unusual values (e.g. position in mm, yaw beyond ±180, pre-calibration spikes).
@@ -217,8 +263,8 @@ HeadPosition OpenTrackUDP::getPosition() const noexcept {
     for (int attempt = 0; attempt < 64; ++attempt) {
         uint32_t gen = orientationState_.generation.load(std::memory_order_acquire);
         if (gen & 1u) continue;
-        float px = orientationState_.x.load(std::memory_order_relaxed) * -1;
-        float py = orientationState_.y.load(std::memory_order_relaxed) * -1;
+        constexpr float px = 0.0f; // temporarily disabled (user-requested)
+        constexpr float py = 0.0f; // temporarily disabled (user-requested)
         float pz = orientationState_.z.load(std::memory_order_relaxed);
         std::atomic_thread_fence(std::memory_order_acquire);
         if (orientationState_.generation.load(std::memory_order_relaxed) == gen) {
@@ -226,8 +272,8 @@ HeadPosition OpenTrackUDP::getPosition() const noexcept {
         }
     }
     return {
-        orientationState_.x.load(std::memory_order_relaxed),
-        orientationState_.y.load(std::memory_order_relaxed),
+        0.0f,
+        0.0f,
         orientationState_.z.load(std::memory_order_relaxed),
     };
 }
@@ -247,6 +293,39 @@ constexpr int kBinaryPacketSize = 48; // 6 * sizeof(double)
 void OpenTrackUDP::listenerLoop() {
     // Buffer large enough for both the 48-byte binary packet and any text fallback.
     char buf[256];
+    PosePacketLayout layout = PosePacketLayout::XYZ_YPR;
+    double prevVals[6] = {};
+    bool havePrevVals = false;
+    float firstDeltaEma = 0.0f;
+    float secondDeltaEma = 0.0f;
+
+    auto updateLayout = [&](const double vals[6]) {
+        if (havePrevVals) {
+            const float dFirst = norm3(vals[0] - prevVals[0],
+                                       vals[1] - prevVals[1],
+                                       vals[2] - prevVals[2]);
+            const float dSecond = norm3(vals[3] - prevVals[3],
+                                        vals[4] - prevVals[4],
+                                        vals[5] - prevVals[5]);
+            constexpr float kEmaAlpha   = 0.15f;
+            constexpr float kDeltaRatio = 1.7f;
+            constexpr float kMinDelta   = 0.03f;
+
+            firstDeltaEma = firstDeltaEma * (1.0f - kEmaAlpha) + dFirst * kEmaAlpha;
+            secondDeltaEma = secondDeltaEma * (1.0f - kEmaAlpha) + dSecond * kEmaAlpha;
+
+            if (firstDeltaEma > secondDeltaEma * kDeltaRatio && firstDeltaEma > kMinDelta) {
+                layout = PosePacketLayout::YPR_XYZ;
+            } else if (secondDeltaEma > firstDeltaEma * kDeltaRatio &&
+                       secondDeltaEma > kMinDelta) {
+                layout = PosePacketLayout::XYZ_YPR;
+            }
+        }
+
+        layout = detectLayout(vals, layout);
+        std::memcpy(prevVals, vals, sizeof(prevVals));
+        havePrevVals = true;
+    };
 
     while (running_.load(std::memory_order_acquire)) {
         struct sockaddr_in sender{};
@@ -265,20 +344,46 @@ void OpenTrackUDP::listenerLoop() {
         float px = 0.0f, py = 0.0f, pz = 0.0f;
 
         if (n == kBinaryPacketSize) {
-            // Standard OpenTrack UDP binary protocol: 6 doubles.
-            // [0]=x [1]=y [2]=z (cm, position)  [3]=yaw [4]=pitch [5]=roll (degrees)
+            // OpenTrack UDP binary protocol variants seen in practice:
+            //   A) [x,y,z,yaw,pitch,roll]
+            //   B) [yaw,pitch,roll,x,y,z]
+            // We auto-detect and keep the current layout unless strong evidence
+            // indicates the opposite ordering.
             double vals[6];
             std::memcpy(vals, buf, sizeof(vals));
-            px = static_cast<float>(vals[0]); // x — lateral
-            py = static_cast<float>(vals[1]); // y — vertical
-            pz = static_cast<float>(vals[2]); // z — depth/forward
-            y  = static_cast<float>(vals[3]); // yaw
-            p  = static_cast<float>(vals[4]); // pitch
-            rl = static_cast<float>(vals[5]); // roll
+            updateLayout(vals);
+            if (layout == PosePacketLayout::XYZ_YPR) {
+                px = static_cast<float>(vals[0]);
+                py = static_cast<float>(vals[1]);
+                pz = static_cast<float>(vals[2]);
+                y  = static_cast<float>(vals[3]);
+                p  = static_cast<float>(vals[4]);
+                rl = static_cast<float>(vals[5]);
+            } else {
+                y  = static_cast<float>(vals[0]);
+                p  = static_cast<float>(vals[1]);
+                rl = static_cast<float>(vals[2]);
+                px = static_cast<float>(vals[3]);
+                py = static_cast<float>(vals[4]);
+                pz = static_cast<float>(vals[5]);
+            }
         } else {
-            // Fallback: text "yaw,pitch,roll\n" (used by some other tools).
+            // Text fallback supports:
+            //   "yaw,pitch,roll"
+            //   "a,b,c,d,e,f" (auto-detected as XYZ_YPR or YPR_XYZ)
             buf[n] = '\0';
-            if (std::sscanf(buf, "%f,%f,%f", &y, &p, &rl) != 3) {
+            float a = 0.0f, b = 0.0f, c = 0.0f, d = 0.0f, e = 0.0f, f = 0.0f;
+            if (std::sscanf(buf, "%f,%f,%f,%f,%f,%f", &a, &b, &c, &d, &e, &f) == 6) {
+                const double vals[6] = {a, b, c, d, e, f};
+                updateLayout(vals);
+                if (layout == PosePacketLayout::XYZ_YPR) {
+                    px = a; py = b; pz = c;
+                    y  = d; p  = e; rl = f;
+                } else {
+                    y  = a; p  = b; rl = c;
+                    px = d; py = e; pz = f;
+                }
+            } else if (std::sscanf(buf, "%f,%f,%f", &y, &p, &rl) != 3) {
                 continue; // unrecognised format
             }
         }
