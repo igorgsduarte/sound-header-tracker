@@ -166,21 +166,16 @@ bool AudioEngine::open(const AudioConfig& cfg, const DeviceManager& dm) {
     }
 
     // ── Resolve WASAPI device IDs via DeviceManager ───────────────────────────
-    // Both Surround71Binaural (7.1 games) and StereoBinaural (music apps) capture
-    // from "SHT Virtual Input" via WASAPI loopback.  In Music mode the user sets
-    // Chrome / Spotify / etc. to output to "SHT Virtual Input" in Windows Sound
-    // settings; SHT extracts FL/FR and applies the HRTF chain.
-    // inputDevice is only honoured when a specific device index is provided by
-    // the user AND we are in StereoBinaural mode.
+    // Both Surround71Binaural (7.1 games) and StereoBinaural (music apps) can
+    // capture from a user-selected input endpoint. When inputDevice is -1, the
+    // engine falls back to loopback capture on the selected/default output.
     const AudioDeviceInfo* inputInfo =
-        (cfg.engineMode == AudioEngineMode::StereoBinaural && cfg.inputDevice >= 0)
-        ? dm.findDevice(cfg.inputDevice) : nullptr;
+        (cfg.inputDevice >= 0) ? dm.findDevice(cfg.inputDevice) : nullptr;
 
     const AudioDeviceInfo* outputInfo = (cfg.outputDevice >= 0)
         ? dm.findDevice(cfg.outputDevice) : nullptr;
 
-    if (cfg.engineMode == AudioEngineMode::StereoBinaural &&
-        cfg.inputDevice >= 0 && !inputInfo) {
+    if (cfg.inputDevice >= 0 && !inputInfo) {
         std::fprintf(stderr, "[AudioEngine] Input device index %d not found\n",
                      cfg.inputDevice);
         return false;
@@ -188,6 +183,20 @@ bool AudioEngine::open(const AudioConfig& cfg, const DeviceManager& dm) {
     if (cfg.outputDevice >= 0 && !outputInfo) {
         std::fprintf(stderr, "[AudioEngine] Output device index %d not found\n",
                      cfg.outputDevice);
+        return false;
+    }
+
+    const bool inputHasWASAPIId = inputInfo &&
+                                  inputInfo->backend == DeviceBackend::WASAPI &&
+#ifdef _WIN32
+                                  !inputInfo->wasapiId.empty();
+#else
+                                  true;
+#endif
+    if (cfg.inputDevice >= 0 && !inputHasWASAPIId) {
+        std::fprintf(stderr,
+                     "[AudioEngine] Input device index %d is not a valid WASAPI endpoint\n",
+                     cfg.inputDevice);
         return false;
     }
 
