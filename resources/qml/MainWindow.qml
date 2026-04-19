@@ -252,7 +252,7 @@ ApplicationWindow {
                 }
                 implicitWidth:  32
                 implicitHeight: 32
-                iconSource:     "qrc:/SHT/src/assets/Settings-icon.png"
+                iconSource:     "qrc:/SHT/resources/assets/Settings-icon.png"
                 iconText:       "⚙"
                 onClicked:      configWindow.open()
 
@@ -446,7 +446,7 @@ ApplicationWindow {
     Platform.SystemTrayIcon {
         id: trayIcon
         visible: bridge.minimizeToTray
-        icon.source: "qrc:/SHT/src/assets/active-icon.png"
+        icon.source: "qrc:/SHT/resources/assets/active-icon.png"
         tooltip: "Sound Header Tracker"
 
         onActivated: function(reason) {

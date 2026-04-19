@@ -201,80 +201,39 @@ cpack -G NSIS -C Release
 ```
 sound-header-tracker/
 ├── CMakeLists.txt
+├── CMakeSettings.json
 ├── Makefile
+├── cmake/                            — CMake modules (dependencies/sources/tests)
 ├── config/
 │   └── config.json                   — default configuration (schema v2)
-├── extern/
-│   ├── imgui/                        — Dear ImGui (Win32+OpenGL3 backend)
-│   └── implot/                       — ImPlot for ImGui
-├── driver/
-│   └── SHTVirtualAudio/              — virtual audio kernel driver source
+├── include/                          — optional public headers (currently empty)
+├── resources/
+│   ├── assets/                       — UI images packaged in Qt resources
+│   └── qml/                          — QML screens/components/design mocks
 ├── src/
 │   ├── main.cpp                      — Qt6 entry point + AppBridge bootstrap
-│   ├── assets/                       — UI icons and images compiled into binary
 │   ├── app/                          — application services layer
-│   │   ├── Bootstrap.{h,cpp}         — runBootstrap() — init sequence
-│   │   ├── Config.{h,cpp}            — AppConfig, schema v2, legacy migration
-│   │   ├── AppServices.h             — IAppServices interface (GUI contract)
-│   │   ├── RuntimeContract.{h,cpp}   — declarative runtime requirement inventory
-│   │   ├── DependencyValidator.{h,cpp} — startup checks per OperatingMode
-│   │   ├── ModeCapabilities.{h,cpp}  — ModeRequirements per mode
-│   │   ├── ProfileStore.{h,cpp}      — profile load/save/list
-│   │   ├── PresetCatalog.{h,cpp}     — built-in preset catalog per mode/game
-│   │   ├── DriverManager.{h,cpp}     — SHTVirtualAudio.sys install state query
-│   │   ├── GameModeReadiness.{h,cpp} — Games mode readiness checks
-│   │   ├── GameOnboarding.{h,cpp}    — per-game onboarding guides
-│   │   ├── VirtualDeviceValidator.{h,cpp}
-│   │   ├── MusicModeValidator.{h,cpp}
-│   │   ├── ProfileModel.h            — AppProfile, AudioRoutingProfile, TrackerProfile
-│   │   └── OperatingMode.h           — Games / Music enum
-│   ├── audio/                        — PortAudio stream + RT callback
-│   │   ├── AudioEngine.{h,cpp}
-│   │   ├── Ambisonics.{h,cpp}        — 7.1 → B-format + rotation
-│   │   ├── BinauralRenderer.{h,cpp}  — B-format → stereo HRTF
-│   │   ├── DeviceManager.{h,cpp}
-│   │   └── PortAudioContext.{h,cpp}  — single Pa_Initialize/Pa_Terminate owner
-│   ├── tracking/
-│   │   └── OpenTrackUDP.{h,cpp}      — UDP listener thread (lock-free atomic)
-│   ├── dsp/
-│   │   ├── SpatialMath.{h,cpp}       — Eigen rotation matrices
-│   │   └── Convolution.{h,cpp}       — overlap-save convolution
-│   ├── hrtf/
-│   │   └── HRTFLoader.{h,cpp}        — CIPIC/SOFA + synthetic fallback
-│   ├── pipeline/
-│   │   ├── IPipeline.h               — pipeline interface
-│   │   ├── GameModePipeline.{h,cpp}  — 7.1 binaural + tracking
-│   │   └── MusicModePipeline.{h,cpp} — stereo binaural, optional tracking
-│   ├── ui/
-│   │   ├── AppBridge.{h,cpp}         — QObject bridge C++ ↔ QML
-│   │   ├── AppController.{h,cpp}     — IAppServices implementation
-│   │   ├── AppStateMachine.{h,cpp}   — Splash→Validating→Dashboard/SafeMode
-│   │   ├── QtQmlAppShell.{h,cpp}     — production Qt6/QML shell
-│   │   ├── ImGuiAppShell.{h,cpp}     — alternative Dear ImGui shell
-│   │   ├── Win32AppShell.{h,cpp}     — alternative Win32 shell
-│   │   ├── SpatialRadarViewModel.h   — radar view model (up to 16 sources)
-│   │   ├── DashboardPresenter.{h,cpp}
-│   │   ├── SplashPresenter.{h,cpp}
-│   │   ├── SetupWizardPresenter.{h,cpp}
-│   │   ├── SettingsPresenter.{h,cpp}
-│   │   ├── DevicePickerPresenter.{h,cpp}
-│   │   ├── MusicModePresenter.{h,cpp}
-│   │   ├── TrackingConfigPresenter.{h,cpp}
-│   │   ├── SessionPreflightPresenter.{h,cpp}
-│   │   ├── design/                   — shared widgets and theme
-│   │   ├── screens/                  — ImGui screen implementations
-│   │   └── qml/
-│   │       ├── MainWindow.qml        — main window: power, mode, radar, status
-│   │       ├── ConfigWindow.qml      — settings slide-in panel
-│   │       ├── SetupWizard.qml       — 5-step onboarding wizard
-│   │       └── components/           — IconButton, CustomComboBox, etc.
-│   └── util/
-│       ├── LockFreeQueue.h           — SPSC ring buffer
-│       ├── Orientation.h             — yaw/pitch/roll struct (degrees)
-│       └── Timer.h                   — high-res latency timer
-└── tests/
-    ├── orientation_tests.cpp         — DSP / math unit tests
-    └── startup_tests.cpp             — app layer / presenter / state machine tests
+│   ├── audio/                        — audio engine and render backends
+│   ├── tracking/                     — OpenTrack UDP receiver
+│   ├── dsp/                          — spatial math and convolution
+│   ├── hrtf/                         — HRTF loading logic
+│   ├── pipeline/                     — game/music pipelines
+│   ├── ui/                           — shells, presenters, bridge/controller
+│   └── util/                         — shared utilities
+├── test/
+│   ├── orientation_tests.cpp
+│   ├── startup_tests.cpp
+│   ├── pipeline_tests.cpp
+│   ├── hotkey_tests.cpp
+│   └── brt_tests.cpp
+├── third_party/
+│   ├── asio-sdk/
+│   ├── brtlibrary/                   — git submodule
+│   ├── flexasio/
+│   ├── imgui/                        — git submodule
+│   └── implot/
+├── out/                              — Visual Studio CMake outputs
+└── build/                            — local/Makefile build outputs
 ```
 
 ---

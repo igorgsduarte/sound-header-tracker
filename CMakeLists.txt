@@ -57,7 +57,7 @@ if(NOT nlohmann_json_FOUND)
     # Try to find the single-include version
     find_path(NLOHMANN_JSON_INCLUDE_DIR nlohmann/json.hpp
         PATHS
-            ${CMAKE_SOURCE_DIR}/extern/nlohmann
+            ${CMAKE_SOURCE_DIR}/third_party/nlohmann
             /usr/include
             /usr/local/include
     )
@@ -70,7 +70,7 @@ if(NOT nlohmann_json_FOUND)
         message(FATAL_ERROR
             "nlohmann/json not found.\n"
             "  Option A: apt install nlohmann-json3-dev\n"
-            "  Option B: place json.hpp in extern/nlohmann/nlohmann/json.hpp\n"
+            "  Option B: place json.hpp in third_party/nlohmann/nlohmann/json.hpp\n"
         )
     endif()
 endif()
@@ -88,8 +88,8 @@ endif()
 # ─────────────────────────────────────────────────────────────────────────────
 # Dear ImGui (Win32 + OpenGL3 backend) — optional, only used by ImGuiAppShell
 # ─────────────────────────────────────────────────────────────────────────────
-set(IMGUI_DIR ${CMAKE_CURRENT_SOURCE_DIR}/extern/imgui)
-set(IMPLOT_DIR ${CMAKE_CURRENT_SOURCE_DIR}/extern/implot)
+set(IMGUI_DIR ${CMAKE_CURRENT_SOURCE_DIR}/third_party/imgui)
+set(IMPLOT_DIR ${CMAKE_CURRENT_SOURCE_DIR}/third_party/implot)
 
 if(EXISTS "${IMGUI_DIR}/imgui.cpp")
     add_library(imgui STATIC
@@ -113,60 +113,16 @@ if(EXISTS "${IMGUI_DIR}/imgui.cpp")
     target_include_directories(implot PUBLIC ${IMPLOT_DIR})
     target_link_libraries(implot PUBLIC imgui)
     set(SHT_HAS_IMGUI TRUE)
-    message(STATUS "ImGui found in extern/ — ImGuiAppShell will be available")
+    message(STATUS "ImGui found in third_party/ — ImGuiAppShell will be available")
 else()
     # Create stub interface targets so other targets can link without errors.
     add_library(imgui INTERFACE)
     add_library(implot INTERFACE)
     set(SHT_HAS_IMGUI FALSE)
-    message(STATUS "ImGui not found in extern/ — ImGuiAppShell is not available")
+    message(STATUS "ImGui not found in third_party/ — ImGuiAppShell is not available")
 endif()
 
-# ─────────────────────────────────────────────────────────────────────────────
-# Source files
-# ─────────────────────────────────────────────────────────────────────────────
-set(SHT_SOURCES
-    src/app/Bootstrap.cpp
-    src/app/Config.cpp
-    src/app/DependencyValidator.cpp
-    src/app/ModeCapabilities.cpp
-    src/app/PresetCatalog.cpp
-    src/app/ProfileStore.cpp
-    src/app/RuntimeContract.cpp
-    src/audio/AudioEngine.cpp
-    src/audio/Ambisonics.cpp
-    src/audio/BinauralRenderer.cpp
-    src/audio/DeviceManager.cpp
-    src/audio/WASAPIContext.cpp
-    src/dsp/Convolution.cpp
-    src/dsp/SpatialMath.cpp
-    src/hrtf/HRTFLoader.cpp
-    src/pipeline/GameModePipeline.cpp
-    src/pipeline/MusicModePipeline.cpp
-    src/tracking/OpenTrackUDP.cpp
-    # Phase 3 — Desktop shell / UI presenter layer
-    src/ui/AppStateMachine.cpp
-    src/ui/SplashPresenter.cpp
-    src/ui/SetupWizardPresenter.cpp
-    src/ui/AppController.cpp
-    # Phase 4 – Music mode
-    src/app/MusicModeValidator.cpp
-    # Phase 4 – Games mode
-    src/app/GameModeReadiness.cpp
-    src/app/GameOnboarding.cpp
-    src/app/VirtualDeviceValidator.cpp
-    src/app/DriverManager.cpp
-    src/app/ASIODriverValidator.cpp
-    # ASIO audio backend
-    src/audio/ASIOContext.cpp
-    src/audio/ASIOBackend.cpp
-    # BRT binaural engine
-    src/audio/BRTContext.cpp
-    # Utility
-    src/util/Logger.cpp
-    # Phase 5 — Global Hotkeys
-    src/app/GlobalHotkeys.cpp
-)
+include(cmake/Sources.cmake)
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Static library (shared between main exe and tests)
@@ -175,22 +131,23 @@ add_library(sht_lib STATIC ${SHT_SOURCES})
 
 target_include_directories(sht_lib
     PUBLIC
+        ${CMAKE_CURRENT_SOURCE_DIR}/include
         ${CMAKE_CURRENT_SOURCE_DIR}/src
-        ${CMAKE_CURRENT_SOURCE_DIR}/extern/asio-sdk
+        ${CMAKE_CURRENT_SOURCE_DIR}/third_party/asio-sdk
 )
 
 # ASIO SDK detection: enable ASIO host code when asio_iface.h is present.
-if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/extern/asio-sdk/asio_iface.h")
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/third_party/asio-sdk/asio_iface.h")
     target_compile_definitions(sht_lib PUBLIC SHT_HAS_ASIO)
     message(STATUS "ASIO SDK found — ASIO backend enabled")
 else()
-    message(STATUS "ASIO SDK not found in extern/asio-sdk/ — ASIO backend disabled (WASAPI only)")
+    message(STATUS "ASIO SDK not found in third_party/asio-sdk/ — ASIO backend disabled (WASAPI only)")
 endif()
 
 # ─────────────────────────────────────────────────────────────────────────────
 # BRTLibrary detection (header-only, GPL-3)
 # ─────────────────────────────────────────────────────────────────────────────
-set(BRT_DIR ${CMAKE_CURRENT_SOURCE_DIR}/extern/brtlibrary)
+set(BRT_DIR ${CMAKE_CURRENT_SOURCE_DIR}/third_party/brtlibrary)
 if(EXISTS "${BRT_DIR}/include/BRTLibrary.h")
     add_library(brtlibrary INTERFACE)
     target_include_directories(brtlibrary INTERFACE
@@ -215,7 +172,7 @@ if(EXISTS "${BRT_DIR}/include/BRTLibrary.h")
     target_link_libraries(sht_lib PUBLIC brtlibrary)
     message(STATUS "BRTLibrary found — BRT binaural rendering enabled")
 else()
-    message(STATUS "BRTLibrary not found in extern/brtlibrary/ — using fallback Ambisonics renderer")
+    message(STATUS "BRTLibrary not found in third_party/brtlibrary/ — using fallback Ambisonics renderer")
 endif()
 
 target_link_libraries(sht_lib
@@ -281,26 +238,26 @@ qt_add_qml_module(sht
     VERSION 1.0
     RESOURCE_PREFIX "/"
     QML_FILES
-        src/ui/qml/MainWindow.qml
-        src/ui/qml/ConfigWindow.qml
-        src/ui/qml/SetupWizard.qml
-        src/ui/qml/SplashOverlay.qml
-        src/ui/qml/components/IconButton.qml
-        src/ui/qml/components/CustomComboBox.qml
-        src/ui/qml/components/CustomTextField.qml
-        src/ui/qml/components/CustomSlider.qml
-        src/ui/qml/components/SegmentedControl.qml
-        src/ui/qml/components/VisualizationCanvas.qml
-        src/ui/qml/components/Theme.qml
+        resources/qml/MainWindow.qml
+        resources/qml/ConfigWindow.qml
+        resources/qml/SetupWizard.qml
+        resources/qml/SplashOverlay.qml
+        resources/qml/components/IconButton.qml
+        resources/qml/components/CustomComboBox.qml
+        resources/qml/components/CustomTextField.qml
+        resources/qml/components/CustomSlider.qml
+        resources/qml/components/SegmentedControl.qml
+        resources/qml/components/VisualizationCanvas.qml
+        resources/qml/components/Theme.qml
     RESOURCES
-        src/assets/active-icon.png
-        src/assets/active-on-icon.png
-        src/assets/Settings-icon.png
-        src/assets/close-windows.png
-        src/assets/close-windows-hover.png
-        src/assets/radar-background.png
-        src/assets/slide-knob.png
-        src/assets/sound\ box.png
+        resources/assets/active-icon.png
+        resources/assets/active-on-icon.png
+        resources/assets/Settings-icon.png
+        resources/assets/close-windows.png
+        resources/assets/close-windows-hover.png
+        resources/assets/radar-background.png
+        resources/assets/slide-knob.png
+        resources/assets/sound\ box.png
 )
 
 target_link_libraries(sht
@@ -328,47 +285,7 @@ endif()
 
 endif() # SHT_BUILD_GUI
 
-# ─────────────────────────────────────────────────────────────────────────────
-# Tests
-# ─────────────────────────────────────────────────────────────────────────────
-enable_testing()
-
-add_executable(orientation_tests tests/orientation_tests.cpp)
-
-target_link_libraries(orientation_tests
-    PRIVATE
-        sht_lib
-)
-
-add_test(NAME orientation_tests COMMAND orientation_tests)
-
-add_executable(startup_tests tests/startup_tests.cpp)
-target_link_libraries(startup_tests
-    PRIVATE
-        sht_lib
-)
-add_test(NAME startup_tests COMMAND startup_tests)
-
-add_executable(pipeline_tests tests/pipeline_tests.cpp)
-target_link_libraries(pipeline_tests
-    PRIVATE
-        sht_lib
-)
-add_test(NAME pipeline_tests COMMAND pipeline_tests)
-
-add_executable(hotkey_tests tests/hotkey_tests.cpp)
-target_link_libraries(hotkey_tests
-    PRIVATE
-        sht_lib
-)
-add_test(NAME hotkey_tests COMMAND hotkey_tests)
-
-add_executable(brt_tests tests/brt_tests.cpp)
-target_link_libraries(brt_tests
-    PRIVATE
-        sht_lib
-)
-add_test(NAME brt_tests COMMAND brt_tests)
+include(cmake/Tests.cmake)
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Install rules
@@ -425,10 +342,10 @@ if(WIN32)
     )
 
     # FlexASIO silent installation (MIT license, bundled in installer).
-    # FlexASIO-setup.exe should be staged into extern/flexasio/ before running CPack.
+    # FlexASIO-setup.exe should be staged into third_party/flexasio/ before running CPack.
     # If not bundled, the installer will display a download link instead.
-    if(EXISTS "${CMAKE_SOURCE_DIR}/extern/flexasio/FlexASIO-setup.exe")
-        install(FILES "${CMAKE_SOURCE_DIR}/extern/flexasio/FlexASIO-setup.exe"
+    if(EXISTS "${CMAKE_SOURCE_DIR}/third_party/flexasio/FlexASIO-setup.exe")
+        install(FILES "${CMAKE_SOURCE_DIR}/third_party/flexasio/FlexASIO-setup.exe"
             DESTINATION tools
         )
         set(CPACK_NSIS_EXTRA_INSTALL_COMMANDS

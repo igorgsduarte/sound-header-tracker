@@ -48,7 +48,7 @@ int runQtQmlAppShell(AppConfig config, std::string configPath, ValidationReport 
     engine.rootContext()->setContextProperty(QStringLiteral("appBridge"), &bridge);
 
     // Load main window; the QML file decides whether to open ConfigWindow on start.
-    const QUrl mainQml(QStringLiteral("qrc:/SHT/src/ui/qml/MainWindow.qml"));
+    const QUrl mainQml(QStringLiteral("qrc:/SHT/resources/qml/MainWindow.qml"));
     QObject::connect(&engine, &QQmlApplicationEngine::objectCreated,
                      &app, [mainQml](QObject* obj, const QUrl& url) {
         if (!obj && url == mainQml) {

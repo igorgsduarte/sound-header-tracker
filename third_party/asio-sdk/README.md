@@ -21,7 +21,7 @@ for full terms.
 
 ## CMake integration
 
-CMakeLists.txt checks for `extern/asio-sdk/asio.h`. When found:
+CMakeLists.txt checks for `third_party/asio-sdk/asio.h`. When found:
 - `SHT_HAS_ASIO` compile definition is added
 - `ASIOBackend` is compiled into `sht_lib`
 - The UI device selector shows ASIO devices alongside WASAPI devices

@@ -17,7 +17,7 @@
 | HRTFLoader (sintético + CIPIC CSV) | `src/hrtf/HRTFLoader` |
 | Receptor OpenTrack UDP | `src/tracking/OpenTrackUDP` |
 | DeviceManager WASAPI + ASIO | `src/audio/DeviceManager` |
-| UI Qt6/QML (main, config, wizard) | `src/ui/qml/` |
+| UI Qt6/QML (main, config, wizard) | `resources/qml/` |
 | AppStateMachine | `src/ui/AppStateMachine` |
 | Pipeline Game/Music | `src/pipeline/` |
 | Config JSON (nlohmann) | `src/app/Config` |
@@ -93,9 +93,9 @@
 2. Verificar mapeamento `orientation.yaw → rotação do campo sonoro em Y`
 3. Validar sinal: virar cabeça para esquerda → som de frente deve parecer vir da direita (perspectiva da fonte fixa no espaço)
 4. Corrigir sign convention se necessário
-5. Adicionar teste unitário em `tests/orientation_tests.cpp` validando rotação para ±90°
+5. Adicionar teste unitário em `test/orientation_tests.cpp` validando rotação para ±90°
 
-**Arquivos:** `src/audio/Ambisonics.cpp`, `src/dsp/SpatialMath.cpp`, `tests/orientation_tests.cpp`
+**Arquivos:** `src/audio/Ambisonics.cpp`, `src/dsp/SpatialMath.cpp`, `test/orientation_tests.cpp`
 
 ---
 
@@ -114,7 +114,7 @@
 3. Adicionar fallback gracioso com log: se exclusive falhar, tentar shared mode
 4. Expor `exclusiveOutput` como toggle na UI (Config → Seção Áudio)
 
-**Arquivos:** `src/audio/AudioEngine.cpp`, `src/ui/qml/ConfigWindow.qml`, `src/app/Config.cpp`
+**Arquivos:** `src/audio/AudioEngine.cpp`, `resources/qml/ConfigWindow.qml`, `src/app/Config.cpp`
 **Referência:** [Microsoft IAudioClient Exclusive Mode](https://learn.microsoft.com/en-us/windows/win32/coreaudio/exclusive-mode-streams)
 
 ---
@@ -159,7 +159,7 @@
 3. Validar que `bufferSize <= kMaxBlockSize (512)` em `Config.cpp`
 4. Reabrir stream ao alterar (stop → reconfigure → start)
 
-**Arquivos:** `src/ui/qml/ConfigWindow.qml`, `src/app/Config.cpp`, `src/ui/AppBridge.cpp`
+**Arquivos:** `resources/qml/ConfigWindow.qml`, `src/app/Config.cpp`, `src/ui/AppBridge.cpp`
 
 ---
 
@@ -175,7 +175,7 @@
 3. Conectar ao botão "Centralizar Áudio" em `ConfigWindow.qml` via `AppBridge::zeroTracker()`
 4. Persistir offset em `config.json` (opcional, para sessões)
 
-**Arquivos:** `src/tracking/OpenTrackUDP.h/.cpp`, `src/ui/AppBridge.h/.cpp`, `src/ui/qml/ConfigWindow.qml`
+**Arquivos:** `src/tracking/OpenTrackUDP.h/.cpp`, `src/ui/AppBridge.h/.cpp`, `resources/qml/ConfigWindow.qml`
 
 ---
 
@@ -215,8 +215,8 @@
 **BRT é header-only em C++** — não requer compilação separada.
 
 **Ação:**
-1. Adicionar como git submodule: `git submodule add https://github.com/GrupoDiana/BRTLibrary extern/brtlibrary`
-2. Em `CMakeLists.txt`: adicionar `add_library(brtlibrary INTERFACE)` + `target_include_directories(brtlibrary INTERFACE extern/brtlibrary/include)`
+1. Adicionar como git submodule: `git submodule add https://github.com/GrupoDiana/BRTLibrary third_party/brtlibrary`
+2. Em `CMakeLists.txt`: adicionar `add_library(brtlibrary INTERFACE)` + `target_include_directories(brtlibrary INTERFACE third_party/brtlibrary/include)`
 3. Linkar `sht_lib` contra `brtlibrary`
 4. Adicionar flag `SHT_HAS_BRT` quando submodule presente
 5. Adicionar `libmysofa` como dependência para SOFA loading: `find_package(mysofa)` ou incluir via vcpkg
@@ -339,7 +339,7 @@ CH7 Side Right:   -90°, 0°
 3. Expor toggle "Near-Field Attenuation" na UI (Config → Seção Binaural)
 4. Expor toggle "Air Absorption" (filtragem passa-baixa para distâncias > 15m) — relevante para modo music
 
-**Arquivos:** `src/audio/BRTContext.cpp`, `src/ui/qml/ConfigWindow.qml`
+**Arquivos:** `src/audio/BRTContext.cpp`, `resources/qml/ConfigWindow.qml`
 
 ---
 
@@ -376,7 +376,7 @@ CH7 Side Right:   -90°, 0°
 3. Conectar `AppBridge::updateRadar(yaw)` chamado a ~20Hz (não 50Hz — não precisa de mais)
 4. Incluir no `MainWindow.qml` (painel lateral ou aba)
 
-**Arquivos:** `src/ui/SpatialRadarViewModel.h`, `src/ui/qml/components/VisualizationCanvas.qml`, `src/ui/AppBridge.h/.cpp`
+**Arquivos:** `src/ui/SpatialRadarViewModel.h`, `resources/qml/components/VisualizationCanvas.qml`, `src/ui/AppBridge.h/.cpp`
 
 ---
 
@@ -392,7 +392,7 @@ CH7 Side Right:   -90°, 0°
 3. Exibir em `MainWindow.qml` como barra de progresso + texto (ex: "DSP: 3.2ms / 5.3ms [60%]")
 4. Colorir vermelho se > 80% de uso
 
-**Arquivos:** `src/ui/AppBridge.h/.cpp`, `src/ui/qml/MainWindow.qml`
+**Arquivos:** `src/ui/AppBridge.h/.cpp`, `resources/qml/MainWindow.qml`
 
 ---
 
@@ -406,7 +406,7 @@ CH7 Side Right:   -90°, 0°
 4. Exibir status: "HRTF carregada: MIT KEMAR (512 medições)" ou "Erro: taxa de amostragem incompatível"
 5. Persistir caminho em `config.json`
 
-**Arquivos:** `src/ui/qml/ConfigWindow.qml`, `src/ui/AppBridge.h/.cpp`, `src/app/Config.cpp`
+**Arquivos:** `resources/qml/ConfigWindow.qml`, `src/ui/AppBridge.h/.cpp`, `src/app/Config.cpp`
 
 ---
 
@@ -420,7 +420,7 @@ CH7 Side Right:   -90°, 0°
 4. Conectar via `AppBridge` → `AudioConfig`
 5. Reiniciar engine ao alterar qualidade (não precisa reiniciar ao mudar circunferência)
 
-**Arquivos:** `src/ui/qml/ConfigWindow.qml`, `src/ui/AppBridge.h/.cpp`
+**Arquivos:** `resources/qml/ConfigWindow.qml`, `src/ui/AppBridge.h/.cpp`
 
 ---
 
@@ -434,7 +434,7 @@ CH7 Side Right:   -90°, 0°
 4. LED de status: verde se pacotes chegando a > 30Hz, amarelo se < 30Hz, vermelho se offline
 5. Botão "Centralizar Áudio" chama `AppBridge::zeroTracker()`
 
-**Arquivos:** `src/ui/qml/ConfigWindow.qml`, `src/ui/AppBridge.h/.cpp`
+**Arquivos:** `resources/qml/ConfigWindow.qml`, `src/ui/AppBridge.h/.cpp`
 
 ---
 
@@ -446,7 +446,7 @@ CH7 Side Right:   -90°, 0°
 2. Toggle "Absorção de Ar" → `AudioConfig::airAbsorptionEnabled` → BRT API correspondente
 3. Seção "Espacialização 7.1" no ConfigWindow
 
-**Arquivos:** `src/ui/qml/ConfigWindow.qml`, `src/audio/BRTContext.h/.cpp`, `src/app/Config.cpp`
+**Arquivos:** `resources/qml/ConfigWindow.qml`, `src/audio/BRTContext.h/.cpp`, `src/app/Config.cpp`
 
 ---
 
@@ -455,7 +455,7 @@ CH7 Side Right:   -90°, 0°
 ### T5.1 — Testes Unitários: Rotação e Coordenadas
 **Objetivo:** Garantir que yaw/pitch/roll mapeiam corretamente para posição auditiva.
 
-**Casos de teste a adicionar em `tests/orientation_tests.cpp`:**
+**Casos de teste a adicionar em `test/orientation_tests.cpp`:**
 - Yaw +90° → som de frente deve ser decodificado à direita do ouvinte (fonte fixa, ouvinte gira)
 - Yaw -90° → som de frente à esquerda
 - Pitch +30° → elevação percebida
@@ -466,7 +466,7 @@ CH7 Side Right:   -90°, 0°
 ### T5.2 — Testes do Pipeline BRT (quando integrado)
 **Objetivo:** Verificar que o pipeline BRT produz saída válida (não NaN, não silêncio).
 
-**Adicionar `tests/brt_tests.cpp`:**
+**Adicionar `test/brt_tests.cpp`:**
 - Inicializar `BRTContext` com HRTF sintética
 - Processar 1 bloco de 256 amostras com tom 440Hz no CH0 (Front Left)
 - Verificar: `outL != outR` (binaural ativo), `outL != 0`, sem NaN/Inf
@@ -486,7 +486,7 @@ CH7 Side Right:   -90°, 0°
 ---
 
 ### T5.4 — Testes de Integração do Pipeline
-**Expandir `tests/pipeline_tests.cpp`:**
+**Expandir `test/pipeline_tests.cpp`:**
 - `GameModePipeline`: start → processar 10 blocos → stop sem crash
 - `MusicModePipeline`: mesmo
 - Bypass mode: verificar que saída = entrada quando bypass ativo
@@ -534,4 +534,3 @@ FASE 3.6-3.8 (UPOLS + Near-field + ITD) → FASE 4 (UI) → FASE 5 (Testes)
 | SOFA AES69-2022        | https://www.sofaconventions.org/                                                 |
 | libmysofa              | https://github.com/hoene/libmysofa                                               |
 | Eigen3 Geometry        | https://eigen.tuxfamily.org/dox/group__Geometry__Module.html                     |
-

@@ -528,7 +528,7 @@ Usuários avançados confiam no que podem medir.
 - **nlohmann/json** (≥3.2) — parse de configuração
 - **Qt6** (Core, Gui, Quick, Qml, QuickControls2) — shell de produção
 - **FFTW3** — convolução FFT de alta performance (fallback: time-domain)
-- **BRTLibrary** (header-only, GPL-3; `extern/brtlibrary`) — engine binaural UPOLS + near-field + SOFA
+- **BRTLibrary** (header-only, GPL-3; `third_party/brtlibrary`) — engine binaural UPOLS + near-field + SOFA
 - **libmysofa** (pré-compilado, incluso no BRTLibrary) — carregamento de arquivos SOFA AES69-2022
 - https://github.com/VirtualDrivers/Virtual-Audio-Driver - driver de audio virtual
 

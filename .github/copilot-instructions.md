@@ -32,7 +32,7 @@ make test         # Build + run all tests
 
 Optional CMake flags: `-DSHT_NATIVE_OPTIMIZATIONS=ON` (enables `-march=native`/`/arch:AVX2`). FFTW3 is auto-detected; without it, convolution falls back to time-domain.
 
-CMake automatically defines `SHT_HAS_BRT` when `extern/brtlibrary` is present. All BRT-specific code is guarded by `#ifdef SHT_HAS_BRT`; the legacy `Ambisonics + BinauralRenderer` path remains as a fallback.
+CMake automatically defines `SHT_HAS_BRT` when `third_party/brtlibrary` is present. All BRT-specific code is guarded by `#ifdef SHT_HAS_BRT`; the legacy `Ambisonics + BinauralRenderer` path remains as a fallback.
 
 ## Architecture
 
@@ -125,7 +125,7 @@ New keys added in Fase 5:
 - Non-Windows: all methods are no-ops; `isRunning()` always returns false.
 
 ### UI / Presenter Pattern
-Presenters (`DashboardPresenter`, `SetupWizardPresenter`, etc.) are toolkit-agnostic and owned by `AppController`. They access the engine via `AppServices` and communicate back to the shell via `AppBridge`. QML files in `src/ui/qml/` are compiled into the binary by `qt_add_qml_module`.
+Presenters (`DashboardPresenter`, `SetupWizardPresenter`, etc.) are toolkit-agnostic and owned by `AppController`. They access the engine via `AppServices` and communicate back to the shell via `AppBridge`. QML files in `resources/qml/` are compiled into the binary by `qt_add_qml_module`.
 
 ### BRT Library Conventions
 `BRTContext` wraps `BRTBase::CBRTManager` with a pimpl pattern. All BRT structural changes (create listener/source, connect, load HRTF) must occur between `BeginSetup()` / `EndSetup()` calls during `initialize()`. The RT path (`process()`) must never call `BeginSetup()`.

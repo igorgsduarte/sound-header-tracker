@@ -17,7 +17,7 @@ Download `FlexASIO-x.y.z-setup.exe` and place it in this directory as
 
 ## Bundling in the installer
 
-When `extern/flexasio/FlexASIO-setup.exe` exists, the NSIS installer will:
+When `third_party/flexasio/FlexASIO-setup.exe` exists, the NSIS installer will:
 1. Check the registry for an existing FlexASIO installation.
 2. If absent, silently install FlexASIO: `FlexASIO-setup.exe /S`
 3. On uninstall, remove FlexASIO if it was installed by SHT.

@@ -205,7 +205,7 @@ ValidationReport ASIODriverValidator::validateInstantiation(
         "asio.backend-not-compiled",
         "ASIO backend is not compiled in this build.",
         "SHT_HAS_ASIO is not defined, so ASIO COM probing is unavailable.",
-        "Build with extern/asio-sdk/asio_iface.h present.",
+        "Build with third_party/asio-sdk/asio_iface.h present.",
         ValidationStatus::Failed, ValidationSeverity::Error));
     return report;
 #else

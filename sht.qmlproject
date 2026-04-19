@@ -5,15 +5,15 @@ Project {
     // Open this file in Qt Design Studio to edit the UI screens.
     // NOTE: 'appBridge' is a C++ context property; in design mode a mock is used via DesignMain.qml.
 
-    mainFile: "src/ui/qml/design/DesignMain.qml"
+    mainFile: "resources/qml/design/DesignMain.qml"
 
     QmlFiles {
-        directory: "src/ui/qml"
+        directory: "resources/qml"
         recursive: true
     }
 
     ImageFiles {
-        directory: "src/assets"
+        directory: "resources/assets"
         recursive: true
     }
 

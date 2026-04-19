@@ -17,7 +17,7 @@ It is not an automated benchmark and cannot be fully validated in CI without rea
    - sample rate 48 kHz
    - buffer size 64 (or documented alternative)
    - output channels fixed at 2 (project constraint)
-5. If testing BRT path: build with `SHT_HAS_BRT` available (`extern/brtlibrary` present).
+5. If testing BRT path: build with `SHT_HAS_BRT` available (`third_party/brtlibrary` present).
 
 ## Manual Protocol
 1. Build Debug or Release and launch SHT.
