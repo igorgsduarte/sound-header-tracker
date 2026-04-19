@@ -186,14 +186,10 @@ bool AudioEngine::open(const AudioConfig& cfg, const DeviceManager& dm) {
         return false;
     }
 
-    const bool inputHasWASAPIId = inputInfo &&
-                                  inputInfo->backend == DeviceBackend::WASAPI &&
-#ifdef _WIN32
-                                  !inputInfo->wasapiId.empty();
-#else
-                                  true;
-#endif
-    if (cfg.inputDevice >= 0 && !inputHasWASAPIId) {
+    const bool inputIsValidWASAPIEndpoint = inputInfo &&
+                                            inputInfo->backend == DeviceBackend::WASAPI &&
+                                            !inputInfo->wasapiId.empty();
+    if (cfg.inputDevice >= 0 && !inputIsValidWASAPIEndpoint) {
         std::fprintf(stderr,
                      "[AudioEngine] Input device index %d is not a valid WASAPI endpoint\n",
                      cfg.inputDevice);
