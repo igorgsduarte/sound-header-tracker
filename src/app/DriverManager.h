@@ -50,9 +50,13 @@ public:
 
     // Write a minimal FlexASIO.toml to %USERPROFILE%\FlexASIO.toml enabling
     // WASAPI loopback capture and setting the output device.
-    // outputDeviceName: Windows audio device name (empty = use system default).
+    // loopbackRenderDeviceName: base WASAPI render endpoint name used to build
+    //   "<name> [Loopback]" in [input].device (empty = keep FlexASIO default input).
+    // outputDeviceName: Windows audio render endpoint name for [output].device
+    //   (empty = use system default output).
     // Returns true on success.
     [[nodiscard]] bool writeFlexASIOConfig(
+        const std::string& loopbackRenderDeviceName,
         const std::string& outputDeviceName,
         int                bufferSizeSamples = 256) const noexcept;
 

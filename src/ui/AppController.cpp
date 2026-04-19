@@ -23,7 +23,10 @@ using json = nlohmann::json;
 namespace sht {
 
 // Forward declaration — defined in the ASIO/FlexASIO section below.
-static std::string flexASIOOutputName(const DeviceManager& dm, int outputDevice);
+static std::string flexASIORenderDeviceName(const DeviceManager& dm, int deviceIndex);
+static std::string flexASIOLoopbackRenderName(const DeviceManager& dm,
+                                              int inputDevice,
+                                              int outputDevice);
 
 AppController::AppController(AppStateMachine& stateMachine,
                              AppConfig        config,
@@ -152,8 +155,13 @@ bool AppController::startPipeline() {
 
     // Ensure FlexASIO.toml is up-to-date before the ASIO driver is opened.
     if (config_.engine.audioBackend == "asio") {
-        const std::string outputName = flexASIOOutputName(deviceMgr_, config_.engine.outputDevice);
-        static_cast<void>(driverMgr_.writeFlexASIOConfig(outputName, config_.engine.bufferSize));
+        const std::string outputName =
+            flexASIORenderDeviceName(deviceMgr_, config_.engine.outputDevice);
+        const std::string loopbackRenderName =
+            flexASIOLoopbackRenderName(deviceMgr_, config_.engine.inputDevice,
+                                       config_.engine.outputDevice);
+        static_cast<void>(driverMgr_.writeFlexASIOConfig(loopbackRenderName, outputName,
+                                                         config_.engine.bufferSize));
 
         // Preflight: fail early when ASIO is selected but the driver cannot be
         // instantiated (instead of surfacing this only during pipeline prepare()).
@@ -445,21 +453,33 @@ bool AppController::isSpatialRadarEnabled() const {
 // ASIO / FlexASIO auto-configuration
 // ─────────────────────────────────────────────────────────────────────────────
 
-// Return the WASAPI-friendly output device name to embed in FlexASIO.toml.
+// Return the WASAPI-friendly render device name to embed in FlexASIO.toml.
 // Only WASAPI render endpoints have meaningful names for FlexASIO; ASIO driver
 // entries (e.g. "FlexASIO" itself) must never be used as the [output] device —
 // that would make FlexASIO try to open itself recursively and fail.
 // Returns an empty string when no valid WASAPI render device is found, which
 // causes FlexASIO to fall back to the system default output.
-static std::string flexASIOOutputName(const DeviceManager& dm, int outputDevice) {
-    if (outputDevice < 0) return {};
-    const AudioDeviceInfo* dev = dm.findDevice(outputDevice);
+static std::string flexASIORenderDeviceName(const DeviceManager& dm, int deviceIndex) {
+    if (deviceIndex < 0) return {};
+    const AudioDeviceInfo* dev = dm.findDevice(deviceIndex);
     if (!dev) return {};
     if (dev->backend != DeviceBackend::WASAPI) return {};
 #ifdef _WIN32
     if (!dev->isRenderEndpoint) return {};
 #endif
     return dev->name;
+}
+
+// Resolve which render endpoint should be mirrored through WASAPI loopback.
+// Preference order:
+//   1) Explicit inputDevice if it points to a WASAPI render endpoint.
+//   2) outputDevice (legacy behavior) when no dedicated capture endpoint is set.
+static std::string flexASIOLoopbackRenderName(const DeviceManager& dm,
+                                              int inputDevice,
+                                              int outputDevice) {
+    const std::string inputRender = flexASIORenderDeviceName(dm, inputDevice);
+    if (!inputRender.empty()) return inputRender;
+    return flexASIORenderDeviceName(dm, outputDevice);
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -499,8 +519,11 @@ void AppController::applyConfigDelta(int               inputDevice,
     // Only WASAPI render endpoints are valid TOML output names; if the user
     // selected the FlexASIO ASIO entry itself, use "" → system default output.
     if (config_.engine.audioBackend == "asio") {
-        const std::string outputName = flexASIOOutputName(deviceMgr_, outputDevice);
-        static_cast<void>(driverMgr_.writeFlexASIOConfig(outputName, config_.engine.bufferSize));
+        const std::string outputName = flexASIORenderDeviceName(deviceMgr_, outputDevice);
+        const std::string loopbackRenderName =
+            flexASIOLoopbackRenderName(deviceMgr_, inputDevice, outputDevice);
+        static_cast<void>(driverMgr_.writeFlexASIOConfig(loopbackRenderName, outputName,
+                                                         config_.engine.bufferSize));
     }
 
     // Propagate to active profile (in memory).
@@ -539,8 +562,13 @@ void AppController::applyAudioSettings(double sampleRate, int bufferSize,
 
     // Keep FlexASIO.toml in sync whenever the buffer size changes while ASIO is active.
     if (config_.engine.audioBackend == "asio") {
-        const std::string outputName = flexASIOOutputName(deviceMgr_, config_.engine.outputDevice);
-        static_cast<void>(driverMgr_.writeFlexASIOConfig(outputName, bufferSize));
+        const std::string outputName =
+            flexASIORenderDeviceName(deviceMgr_, config_.engine.outputDevice);
+        const std::string loopbackRenderName =
+            flexASIOLoopbackRenderName(deviceMgr_, config_.engine.inputDevice,
+                                       config_.engine.outputDevice);
+        static_cast<void>(driverMgr_.writeFlexASIOConfig(loopbackRenderName, outputName,
+                                                         bufferSize));
     }
 }
 
@@ -623,22 +651,40 @@ bool AppController::autoSelectASIOBackend() {
 
     config_.engine.audioBackend   = "asio";
     config_.engine.asioDriverName = "FlexASIO";
-    // For ASIO loopback, input device index is meaningless — FlexASIO captures
-    // via WASAPI loopback on the output device automatically.
-    config_.engine.inputDevice = -1;
+    // In ASIO mode, inputDevice (when it points to a WASAPI render endpoint)
+    // defines which endpoint is mirrored via "[Loopback]" in FlexASIO input.
+    // This allows decoupling capture source from the processed output endpoint.
+    if (config_.engine.inputDevice < 0) {
+        // Prefer known virtual render endpoints for loopback capture when available.
+        for (const char* pattern : {"SHT Virtual", "CABLE Input", "CABLE In", "BlackHole"}) {
+            const int idx = deviceMgr_.findByName(pattern, /*requireInput=*/false,
+                                                  /*requireOutput=*/true);
+            if (idx >= 0) {
+                config_.engine.inputDevice = idx;
+                std::fprintf(stdout, "[AppController] ASIO loopback source auto-selected '%s' (index %d)\n",
+                             pattern, idx);
+                break;
+            }
+        }
+    }
 
     // Determine the output device friendly name for FlexASIO.toml.
     // Only WASAPI render endpoints carry a valid name; if the stored outputDevice
     // points to the FlexASIO ASIO entry itself (or is -1), use "" → system default.
-    const std::string outputName = flexASIOOutputName(deviceMgr_,
-                                                      config_.engine.outputDevice);
+    const std::string outputName =
+        flexASIORenderDeviceName(deviceMgr_, config_.engine.outputDevice);
+    const std::string loopbackRenderName =
+        flexASIOLoopbackRenderName(deviceMgr_, config_.engine.inputDevice,
+                                   config_.engine.outputDevice);
 
     // Write (or overwrite) FlexASIO.toml — done transparently, user never sees it.
-    const bool written = driverMgr_.writeFlexASIOConfig(outputName,
+    const bool written = driverMgr_.writeFlexASIOConfig(loopbackRenderName, outputName,
                                                         config_.engine.bufferSize);
     if (written) {
         std::fprintf(stdout, "[AppController] FlexASIO.toml written. "
-                             "Input: WASAPI loopback. Output: %s\n",
+                             "Input(loopback): %s%s. Output: %s\n",
+                     loopbackRenderName.empty() ? "(default input)" : loopbackRenderName.c_str(),
+                     loopbackRenderName.empty() ? "" : " [Loopback]",
                      outputName.empty() ? "(system default)" : outputName.c_str());
     } else {
         std::fprintf(stderr, "[AppController] Failed to write FlexASIO.toml "

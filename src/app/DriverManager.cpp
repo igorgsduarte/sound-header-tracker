@@ -106,6 +106,7 @@ DriverInstallState DriverManager::installFlexASIO(
 }
 
 bool DriverManager::writeFlexASIOConfig(
+    const std::string& loopbackRenderDeviceName,
     const std::string& outputDeviceName,
     int                bufferSizeSamples) const noexcept {
 #ifdef _WIN32
@@ -126,7 +127,7 @@ bool DriverManager::writeFlexASIOConfig(
                               ? kMinFlexASIOBuffer : bufferSizeSamples;
 
     const std::string loopbackInputName =
-        outputDeviceName.empty() ? std::string{} : (outputDeviceName + " [Loopback]");
+        loopbackRenderDeviceName.empty() ? std::string{} : (loopbackRenderDeviceName + " [Loopback]");
 
     // Write backend and loopback input section.
     std::fprintf(f,
